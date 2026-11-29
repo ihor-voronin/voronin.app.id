@@ -49,8 +49,22 @@ which checks Telegram's id_token and signs the same claims again with its own RS
 `zitadel setup`, then gives `id_app` data rights in ZITADEL's schemas (`src/id_bridge/grants.sql`).
 
 **id-configure** sets the instance up as code: the IdPs, the login policy, the Actions v2 targets
-and executions, the account page's OIDC app and its service user `id-account`. It writes what
+and executions, the client apps and the account page's service user `id-account`. It writes what
 id-bridge needs into `deploy/secrets/prod.env`.
+
+## Clients (sites that sign in through id.voronin.app)
+
+`clients()` in `src/id_bridge/configure.py`: one ZITADEL project and one OIDC web app each, code +
+PKCE, no secret. `id-configure` prints every client id; it goes into that site's own config.
+
+| Site | Project / app | Redirect | Back-channel logout |
+| --- | --- | --- | --- |
+| id.voronin.app/account | `id.voronin.app` / `account` | `/account/callback` | none |
+| dnd.voronin.app | `dnd.voronin.app` / `dnd-web` | `/api/v1/auth/callback` | `/api/v1/auth/backchannel-logout` |
+
+A new site (lol, homebrew, media) is one more `ClientApp` row. What a client gets in its tokens:
+`sub`, `sid`, the profile claims, `telegram_id` (absent without Telegram), `discord_id`, and
+`merged_subs` (docs/accounts.md). Stage 2 plan: docs/superpowers/plans/2026-11-29-stage-2-dnd.md.
 
 ## Names (voronin.app convention)
 

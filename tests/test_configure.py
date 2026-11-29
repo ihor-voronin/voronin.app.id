@@ -305,11 +305,12 @@ def test_account_page_settings_written_once(fake, zitadel, tmp_path: Path):
     telegram_id = next(i for i, idp in fake.idps.items() if idp["name"] == "Telegram")
     google_id = next(i for i, idp in fake.idps.items() if idp["name"] == "Google")
     assert values["ID_IDPS"] == f"telegram={telegram_id},google={google_id}"
-    app = next(iter(fake.apps.values()))
+    app = next(a for a in fake.apps.values() if a["name"] == "account")
     assert values["ID_ACCOUNT_CLIENT_ID"] == app["oidcConfig"]["clientId"]
     assert app["oidcConfig"]["redirectUris"] == ["https://id.voronin.app/account/callback"]
     assert app["oidcConfig"]["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
-    assert list(fake.projects.values()) == ["id.voronin.app"]
+    assert "backChannelLogoutUri" not in app["oidcConfig"]
+    assert sorted(fake.projects.values()) == ["dnd.voronin.app", "id.voronin.app"]
     assert list(fake.machines.values()) == ["id-account"]
     assert list(fake.members.values()) == [["ORG_USER_MANAGER"]]
     assert values["ID_ACCOUNT_PAT"] == "account-pat-1"
@@ -352,3 +353,18 @@ def test_discord_needs_both_values():
         Settings.from_env(env)
     del env["ID_DISCORD_CLIENT_ID"]
     assert Settings.from_env(env).discord_client_id == ""
+
+
+def test_dnd_client(fake, zitadel, tmp_path: Path):
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    project = next(i for i, name in fake.projects.items() if name == "dnd.voronin.app")
+    app = next(a for a in fake.apps.values() if a["name"] == "dnd-web")
+    assert app["project"] == project
+    config = app["oidcConfig"]
+    assert config["redirectUris"] == ["https://dnd.voronin.app/api/v1/auth/callback"]
+    assert config["postLogoutRedirectUris"] == ["https://dnd.voronin.app/"]
+    assert config["backChannelLogoutUri"] == "https://dnd.voronin.app/api/v1/auth/backchannel-logout"
+    assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert f"app dnd-web: created, client id {config['clientId']}" in report
+    # Not id-bridge's business: dnd's client id stays out of id's prod.env.
+    assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
