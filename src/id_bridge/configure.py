@@ -218,6 +218,9 @@ class ClientApp:
             "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
             "postLogoutRedirectUris": list(self.post_logout_uris),
             "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
+            # The profile claims and our own (telegram_id, merged_subs from preuserinfo) inside the
+            # id_token too, not only at /userinfo: services read the id_token they already checked.
+            "idTokenUserinfoAssertion": True,
         }
         if self.backchannel_logout_uri:
             config["backChannelLogoutUri"] = self.backchannel_logout_uri
