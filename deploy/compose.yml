@@ -40,6 +40,15 @@ services:
     image: ghcr.io/zitadel/zitadel-login:v4.20.0
     container_name: id-login
     user: "0" # reads the PAT that id-migrate (root) wrote into /opt/id/state
+    # Login v2 has icons only for its built-in IdP types: before it starts, append the Telegram
+    # icon (deploy/login/telegram-icon.css) to its stylesheets, once per container.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        for f in /app/apps/login/.next/static/chunks/*.css; do
+        grep -q voronin-telegram-icon "$$f" || cat /patch/telegram-icon.css >> "$$f"; done;
+        exec /app/entrypoint.sh node apps/login/server.js
     environment:
       ZITADEL_API_URL: http://id-zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
@@ -48,6 +57,7 @@ services:
       CUSTOM_REQUEST_HEADERS: Host:id.voronin.app,X-Forwarded-Proto:https
     volumes:
       - ./state:/state:ro
+      - ./telegram-icon.css:/patch/telegram-icon.css:ro
     healthcheck:
       test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
       interval: 10s

@@ -308,3 +308,12 @@ def test_everything_linked_still_explains_merging(client, api):
         "Є ще один акаунт?" in page
         and "Прив'язати" not in page.split("Є ще один акаунт?")[0].split("Додати спосіб входу")[1]
     )
+
+
+def test_telegram_logo_asset(client):
+    response = client.get("/account/assets/telegram-logo.svg")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert response.content.startswith(b"<svg") and b"<script" not in response.content
+    assert client.get("/account/assets/../app.py").status_code == 404
+    assert client.get("/account/assets/other.svg").status_code == 404
