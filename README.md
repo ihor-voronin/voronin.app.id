@@ -36,6 +36,19 @@ and the Actions v2 targets and executions. It writes the targets' signing keys i
 Repo `voronin.app.id`, domain `id.voronin.app`, slug `id` (database `id`, roles `id`/`id_app`,
 `/opt/id`), containers `id-*`, Telegram login bot `@voronin_id_bot`.
 
+## Rules for main (only the owner merges)
+
+Two rulesets in `.github/rulesets/`, the same model as dnd-sheet and vps-infra (the voronin.app
+standard, vps-infra docs/platform.md section 6):
+
+| Ruleset | What it does |
+| --- | --- |
+| `main.json` | main changes only through a PR; required checks `checks` and `integration`; the branch up to date with main; conversations resolved; squash only, linear history; no force-push or deletion. Nobody bypasses it, the owner included |
+| `main-merge.json` | blocks every update of main; the only bypass is the Repository admin role, and only through a PR. In a personal repository the owner is the only admin, so only the owner merges |
+
+To apply them: Settings → Rules → Rulesets → New ruleset → Import a ruleset, once per file.
+When a CI job is renamed or added, edit the existing ruleset to match.
+
 ## Develop
 
 ```powershell
