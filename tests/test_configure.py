@@ -1,3 +1,4 @@
+import dataclasses
 import itertools
 import json
 from pathlib import Path
@@ -7,7 +8,7 @@ import pytest
 
 from id_bridge.configure import Settings, Zitadel, configure, write_keys
 
-SECRETS = {"tg-secret-value", "google-secret-value", "admin-pat-value"}
+SECRETS = {"tg-secret-value", "google-secret-value", "admin-pat-value", "discord-secret-value", "account-pat-1"}
 
 
 class FakeZitadel:
@@ -20,16 +21,24 @@ class FakeZitadel:
         self.targets: dict[str, dict] = {}
         self.executions: list[dict] = []
         self.writes: list[tuple[str, str]] = []
+        self.projects: dict[str, str] = {}  # id -> name
+        self.apps: dict[str, dict] = {}  # app id -> {"name", "project", "oidcConfig"}
+        self.machines: dict[str, str] = {}  # id -> user name
+        self.members: dict[str, list[str]] = {}
+        self.pats = 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911, PLR0912 - one branch per endpoint
         assert request.headers["authorization"] == "Bearer admin-pat-value"
         body = json.loads(request.content or b"{}")
         method, path = request.method, request.url.path
-        if method != "POST" or not path.endswith(("_search", "/search")):
+        if (method != "POST" or not path.endswith(("_search", "/search"))) and (method, path) != ("POST", "/v2/users"):
             self.writes.append((method, path))
+        answer = self._account(method, path, body)
+        if answer is not None:
+            return answer
         if (method, path) == ("POST", "/admin/v1/idps/templates/_search"):
             return httpx.Response(200, json={"result": list(self.idps.values())})
-        for kind in ("generic_oidc", "google"):
+        for kind in ("generic_oidc", "google", "generic_oauth"):
             if (method, path) == ("POST", f"/admin/v1/idps/{kind}"):
                 idp_id = next(self.ids)
                 self.idps[idp_id] = self._template(idp_id, kind, body)
@@ -69,10 +78,63 @@ class FakeZitadel:
             return httpx.Response(200, json={})
         return httpx.Response(404, json={"message": f"unexpected {method} {path}"})
 
+    def _account(self, method: str, path: str, body: dict) -> httpx.Response | None:  # noqa: PLR0911
+        if (method, path) == ("POST", "/management/v1/projects/_search"):
+            name = body["queries"][0]["nameQuery"]["name"]
+            found = [{"id": i, "name": n} for i, n in self.projects.items() if n == name]
+            return httpx.Response(200, json={"result": found} if found else {})
+        if (method, path) == ("POST", "/management/v1/projects"):
+            project_id = next(self.ids)
+            self.projects[project_id] = body["name"]
+            return httpx.Response(200, json={"id": project_id})
+        if method == "POST" and path.endswith("/apps/_search"):
+            project = path.split("/")[4]
+            # Like ZITADEL: default enum values are left out.
+            defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER"}
+            found = [
+                {"id": i, **a, "oidcConfig": {k: v for k, v in a["oidcConfig"].items() if defaults.get(k) != v}}
+                for i, a in self.apps.items()
+                if a["project"] == project
+            ]
+            return httpx.Response(200, json={"result": found} if found else {})
+        if method == "POST" and path.endswith("/apps/oidc"):
+            app_id = next(self.ids)
+            config = {k: v for k, v in body.items() if k != "name"} | {"clientId": f"client-{app_id}"}
+            self.apps[app_id] = {"name": body["name"], "project": path.split("/")[4], "oidcConfig": config}
+            return httpx.Response(200, json={"appId": app_id, "clientId": f"client-{app_id}"})
+        if method == "PUT" and path.endswith("/oidc_config"):
+            self.apps[path.split("/")[6]]["oidcConfig"].update(body)
+            return httpx.Response(200, json={})
+        if (method, path) == ("POST", "/v2/users"):
+            name = body["queries"][0]["userNameQuery"]["userName"]
+            found = [{"userId": i, "username": n} for i, n in self.machines.items() if n == name]
+            return httpx.Response(200, json={"result": found} if found else {})
+        if (method, path) == ("POST", "/management/v1/users/machine"):
+            user_id = next(self.ids)
+            self.machines[user_id] = body["userName"]
+            return httpx.Response(200, json={"userId": user_id})
+        if (method, path) == ("POST", "/management/v1/orgs/me/members/_search"):
+            user_id = body["queries"][0]["userIdQuery"]["userId"]
+            found = [{"userId": user_id, "roles": self.members[user_id]}] if user_id in self.members else []
+            return httpx.Response(200, json={"result": found} if found else {})
+        if (method, path) == ("POST", "/management/v1/orgs/me/members"):
+            if body["userId"] in self.members:
+                return httpx.Response(409, json={"message": "Errors.Org.Member.AlreadyExists"})
+            self.members[body["userId"]] = body["roles"]
+            return httpx.Response(200, json={})
+        if method == "POST" and path.endswith("/pats"):
+            self.pats += 1
+            return httpx.Response(200, json={"token": f"account-pat-{self.pats}", "tokenId": str(self.pats)})
+        return None
+
     @staticmethod
     def _template(idp_id: str, kind: str, body: dict) -> dict:
         config = {"options": body["providerOptions"]}
-        if kind == "generic_oidc":
+        if kind == "generic_oauth":
+            keys = ("clientId", "authorizationEndpoint", "tokenEndpoint", "userEndpoint", "scopes", "idAttribute",
+                    "usePkce")  # fmt: skip
+            config["oauth"] = {key: body[key] for key in keys}
+        elif kind == "generic_oidc":
             config["oidc"] = {
                 "issuer": body["issuer"],
                 "clientId": body["clientId"],
@@ -230,3 +292,63 @@ def test_api_error_does_not_leak_request_body(tmp_path: Path):
         configure(client, SETTINGS, tmp_path / "prod.env")
     for secret in SECRETS:
         assert secret not in str(error.value)
+
+
+def env_lines(path: Path) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line)
+
+
+def test_account_page_settings_written_once(fake, zitadel, tmp_path: Path):
+    prod = tmp_path / "prod.env"
+    report = configure(zitadel, SETTINGS, prod)
+    values = env_lines(prod)
+    telegram_id = next(i for i, idp in fake.idps.items() if idp["name"] == "Telegram")
+    google_id = next(i for i, idp in fake.idps.items() if idp["name"] == "Google")
+    assert values["ID_IDPS"] == f"telegram={telegram_id},google={google_id}"
+    app = next(iter(fake.apps.values()))
+    assert values["ID_ACCOUNT_CLIENT_ID"] == app["oidcConfig"]["clientId"]
+    assert app["oidcConfig"]["redirectUris"] == ["https://id.voronin.app/account/callback"]
+    assert app["oidcConfig"]["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert list(fake.projects.values()) == ["id.voronin.app"]
+    assert list(fake.machines.values()) == ["id-account"]
+    assert list(fake.members.values()) == [["ORG_USER_MANAGER"]]
+    assert values["ID_ACCOUNT_PAT"] == "account-pat-1"
+    assert len(values["ID_ACCOUNT_COOKIE_KEY"]) >= 32
+    assert "IdP Discord: not configured (no ID_DISCORD_CLIENT_ID in configure.env)" in report
+    # A second run keeps the PAT and the cookie key and creates nothing.
+    fake.writes.clear()
+    configure(zitadel, SETTINGS, prod)
+    assert fake.writes == []
+    assert fake.pats == 1
+    assert env_lines(prod) == values
+
+
+def test_discord_when_configured(fake, zitadel, tmp_path: Path):
+    settings = dataclasses.replace(SETTINGS, discord_client_id="1234", discord_client_secret="discord-secret-value")
+    prod = tmp_path / "prod.env"
+    report = "\n".join(configure(zitadel, settings, prod))
+    discord_id, discord = next((i, idp) for i, idp in fake.idps.items() if idp["name"] == "Discord")
+    assert discord["config"]["oauth"] == {
+        "clientId": "1234",
+        "authorizationEndpoint": "https://discord.com/oauth2/authorize",
+        "tokenEndpoint": "https://discord.com/api/oauth2/token",
+        "userEndpoint": "https://discord.com/api/users/@me",
+        "scopes": ["identify", "email"],
+        "idAttribute": "id",
+        "usePkce": True,
+    }
+    assert discord_id in fake.policy_idps
+    assert env_lines(prod)["ID_IDPS"].endswith(f",discord={discord_id}")
+    assert "discord-secret-value" not in report
+    fake.writes.clear()
+    configure(zitadel, settings, prod)
+    assert fake.writes == []
+
+
+def test_discord_needs_both_values():
+    env = {"ID_ZITADEL_URL": "u", "ID_ADMIN_PAT": "p", "ID_TELEGRAM_CLIENT_ID": "1", "ID_TELEGRAM_CLIENT_SECRET": "s",
+           "ID_GOOGLE_CLIENT_ID": "g", "ID_GOOGLE_CLIENT_SECRET": "s", "ID_DISCORD_CLIENT_ID": "1"}  # fmt: skip
+    with pytest.raises(SystemExit, match="Discord"):
+        Settings.from_env(env)
+    del env["ID_DISCORD_CLIENT_ID"]
+    assert Settings.from_env(env).discord_client_id == ""

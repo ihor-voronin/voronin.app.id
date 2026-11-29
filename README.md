@@ -15,7 +15,7 @@ Google, plus `id-bridge`, the small piece ZITADEL doesn't do by itself. The serv
 | --- | --- | --- |
 | `id-zitadel` | `ghcr.io/zitadel/zitadel:v4.20.0`, `start` as the app role `id_app` (no DDL, caches in memory) | 384m |
 | `id-login` | `ghcr.io/zitadel/zitadel-login:v4.20.0`, Login v2 at `/ui/v2/login` | 192m |
-| `id-bridge` | this repository's image: the Actions v2 targets at `/bridge/*` | 128m |
+| `id-bridge` | this repository's image: the Actions v2 targets at `/bridge/*`, the account page at `/account` | 128m |
 
 **id-bridge.** Telegram OIDC gives no email, and ZITADEL won't create a user without one. The
 target on `RetrieveIdentityProviderIntent` fills `tg<telegram id>@users.id.voronin.app`
@@ -23,6 +23,16 @@ target on `RetrieveIdentityProviderIntent` fills `tg<telegram id>@users.id.voron
 `preuserinfo` turns that metadata into a plain `telegram_id` claim. A user without Telegram gets
 no claim, and services read that as "Telegram features off". Every call must be signed by
 ZITADEL (`ZITADEL-Signature`).
+
+**Providers** (`src/id_bridge/providers.py`): Telegram, Google and Discord, each with what the
+rest needs (its own id as `<kind>_id` metadata and claim, the service email prefix). Adding one
+is a `Provider` there plus its IdP in `id-configure`. Discord is laid in: `id-configure` creates
+its IdP once `configure.env` has `ID_DISCORD_CLIENT_ID` and `ID_DISCORD_CLIENT_SECRET`
+(Discord Developer Portal → OAuth2, redirect `https://id.voronin.app/idps/callback`).
+
+**The account page** (`https://id.voronin.app/account`, [docs/accounts.md](docs/accounts.md)): the
+person's sign-in methods, "Прив'язати …" for each provider, unlinking, and merging two accounts
+(the older one stays, services get `merged_subs`).
 
 **The Telegram adapter** (`/bridge/telegram`, `src/id_bridge/telegram.py`). ZITADEL v4.20.0 can't
 read Telegram's key set: it has an ES256K key on `secp256k1`, go-jose fails on it and ZITADEL
@@ -38,9 +48,9 @@ which checks Telegram's id_token and signs the same claims again with its own RS
 **id-migrate** (the platform's migrate step, as the owner role `id`) runs `zitadel init schema`,
 `zitadel setup`, then gives `id_app` data rights in ZITADEL's schemas (`src/id_bridge/grants.sql`).
 
-**id-configure** sets the instance up as code: the Telegram and Google IdPs, the login policy,
-and the Actions v2 targets and executions. It writes the targets' signing keys into
-`deploy/secrets/prod.env`.
+**id-configure** sets the instance up as code: the IdPs, the login policy, the Actions v2 targets
+and executions, the account page's OIDC app and its service user `id-account`. It writes what
+id-bridge needs into `deploy/secrets/prod.env`.
 
 ## Names (voronin.app convention)
 
@@ -77,9 +87,9 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
 | File | What | Written by |
 | --- | --- | --- |
 | `database.env` / `migrate.env` | `ZITADEL_DATABASE_POSTGRES_DSN`: app role / owner role | vps-infra `scripts/new_project_secrets.py` |
-| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*`, `ID_BRIDGE_TELEGRAM_KEY` (base64 PEM RSA key of the Telegram adapter), `ID_TELEGRAM_CLIENT_ID` | generated once; `ID_BRIDGE_KEY_*` by `id-configure` |
+| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*`, `ID_BRIDGE_TELEGRAM_KEY` (base64 PEM RSA key of the Telegram adapter), `ID_TELEGRAM_CLIENT_ID`, `ID_IDPS`, `ID_ACCOUNT_CLIENT_ID`, `ID_ACCOUNT_PAT` (service user `id-account`), `ID_ACCOUNT_COOKIE_KEY` | generated once; `ID_BRIDGE_KEY_*`, `ID_IDPS` and `ID_ACCOUNT_*` by `id-configure` |
 | `migrate-zitadel.env` | the first instance: org, human `owner` and its password, PAT paths | generated once |
-| `configure.env` | admin PAT, Telegram and Google client ID and secret | the owner |
+| `configure.env` | admin PAT, Telegram and Google client ID and secret; Discord's when it is on | the owner |
 | `telegram-bot.env` | `ID_TELEGRAM_BOT_TOKEN` of `@voronin_id_bot`; no container uses it yet | the owner (BotFather) |
 | `google-oauth-client.json` | the OAuth client as Google Cloud downloads it (project `voronin-app`); a copy of what `configure.env` holds | the owner (Google Cloud) |
 | `server.toml`, `ssh/deploy_ed25519` | where and how to deploy | the owner |
@@ -110,4 +120,5 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
    second sign-in must give the same user. The user's metadata must have `telegram_id`.
 
 Later decisions (concept doc): turning off password registration once the owner has Telegram or
-Google linked, passkeys, the Mini App sign-in, merging accounts, dnd-sheet as the first client.
+Google linked, passkeys, the Mini App sign-in, dnd-sheet as the first client (with the
+`account.merged` event and the services' summary endpoints, docs/accounts.md).

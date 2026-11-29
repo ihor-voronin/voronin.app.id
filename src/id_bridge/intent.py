@@ -1,16 +1,18 @@
-"""Rewrite ZITADEL's RetrieveIdentityProviderIntent response for Telegram sign-ups.
+"""Rewrite ZITADEL's RetrieveIdentityProviderIntent response for sign-ups through our providers.
 
-Telegram OIDC gives no email, and ZITADEL won't create a human user without one: Login v2
-would stop on a "complete your data" form. This runs as an Actions v2 response target, before
-the login app sees the response, and fills in for both user shapes it carries
-(`createUser.human` is what Login v2 uses, `addHumanUser` the older one):
+ZITADEL won't create a human user without an email, and Telegram gives none (Discord gives one
+only when the person verified it): Login v2 would stop on a "complete your data" form. This runs
+as an Actions v2 response target, before the login app sees the response, and fills in for both
+user shapes it carries (`createUser.human` is what Login v2 uses, `addHumanUser` the older one):
 
-- a service email `tg<telegram id>@<email_domain>`, marked verified, only when there is none;
-- the names from the id_token, only where ZITADEL left them empty;
-- user metadata `telegram_id` (base64, as ZITADEL stores metadata), replacing an older one.
+- an email when there is none: the provider's verified one, else the service email
+  `<prefix><own id>@<email_domain>`, marked verified (it is never mailed);
+- the names from the raw claims, only where ZITADEL left them empty;
+- user metadata `<kind>_id` (base64, as ZITADEL stores metadata), replacing an older one.
 
-Telegram's own user id is the claim `id`; `sub` is something else. A response without that
-claim (Google, any other IdP) comes back unchanged.
+Which provider it is comes from `idpInformation.idpId` (ID_IDPS), never from the claims' shape:
+Telegram and Discord both send a numeric `id`. A response from a provider without an own id
+(Google), from an unknown IdP or without the id comes back unchanged.
 """
 
 from __future__ import annotations
@@ -19,35 +21,38 @@ import base64
 import copy
 from typing import Any
 
-
-def _telegram_claims(response: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
-    raw = (response.get("idpInformation") or {}).get("rawInformation") or {}
-    telegram_id = raw.get("id")
-    if isinstance(telegram_id, bool) or not isinstance(telegram_id, int | str) or not str(telegram_id).isdigit():
-        return None
-    return str(telegram_id), raw
+from id_bridge.providers import TELEGRAM, Provider
 
 
-def _fill(human: dict[str, Any], telegram_id: str, claims: dict[str, Any], email_domain: str) -> None:
+def telegram_id_of(raw: dict[str, Any]) -> str | None:
+    """Telegram's user id from the IdP's raw claims (`id`; `sub` is something else), or None."""
+    return TELEGRAM.own_id(raw)
+
+
+def _fill(human: dict[str, Any], provider: Provider, own_id: str, raw: dict[str, Any], email_domain: str) -> None:
     if not (human.get("email") or {}).get("email"):
-        human["email"] = {"email": f"tg{telegram_id}@{email_domain}", "isVerified": True}
+        email = provider.verified_email(raw) or f"{provider.email_prefix or provider.kind}{own_id}@{email_domain}"
+        human["email"] = {"email": email, "isVerified": True}
+    name = raw.get("name") or raw.get("global_name") or raw.get("username") or raw.get("preferred_username")
     profile = human.setdefault("profile", {})
-    profile["givenName"] = profile.get("givenName") or claims.get("given_name") or claims.get("name") or "Telegram"
-    profile["familyName"] = profile.get("familyName") or claims.get("family_name") or "-"
-    profile["displayName"] = profile.get("displayName") or claims.get("name") or profile["givenName"]
-    metadata = [item for item in human.get("metadata") or [] if item.get("key") != "telegram_id"]
-    metadata.append({"key": "telegram_id", "value": base64.b64encode(telegram_id.encode()).decode()})
+    profile["givenName"] = profile.get("givenName") or raw.get("given_name") or name or provider.label
+    profile["familyName"] = profile.get("familyName") or raw.get("family_name") or "-"
+    profile["displayName"] = profile.get("displayName") or name or profile["givenName"]
+    metadata = [item for item in human.get("metadata") or [] if item.get("key") != provider.id_key]
+    metadata.append({"key": provider.id_key, "value": base64.b64encode(own_id.encode()).decode()})
     human["metadata"] = metadata
 
 
-def patch_intent(response: dict[str, Any], *, email_domain: str) -> dict[str, Any]:
-    found = _telegram_claims(response)
-    if found is None:
+def patch_intent(response: dict[str, Any], *, email_domain: str, provider: Provider | None) -> dict[str, Any]:
+    if provider is None or provider.id_key is None:
         return response
-    telegram_id, claims = found
+    raw = (response.get("idpInformation") or {}).get("rawInformation") or {}
+    own_id = provider.own_id(raw)
+    if own_id is None:
+        return response
     patched = copy.deepcopy(response)
     create = patched.get("createUser")
     for human in (patched.get("addHumanUser"), create.get("human") if isinstance(create, dict) else None):
         if isinstance(human, dict):
-            _fill(human, telegram_id, claims, email_domain)
+            _fill(human, provider, own_id, raw, email_domain)
     return patched

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card warn">
+  <p>Об'єднання зупинилося посередині через помилку сервера. Нічого не втрачено: спробуйте ще раз, і воно
+    продовжиться з того місця, де зупинилося.</p>
+  <div class="actions">
+    <form method="post" action="/account/merge">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="primary" type="submit">Спробувати ще раз</button>
+    </form>
+    <a class="button" href="/account">До акаунта</a>
+  </div>
+</section>
+{% endblock %}

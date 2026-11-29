@@ -29,6 +29,11 @@ id.voronin.app {
 		reverse_proxy id-bridge:8000
 	}
 
+	# The person's own page: sign-in methods, linking, merging accounts (docs/accounts.md).
+	handle /account* {
+		reverse_proxy id-bridge:8000
+	}
+
 	# The privacy policy Google's consent screen links to.
 	handle /privacy {
 		reverse_proxy id-bridge:8000
