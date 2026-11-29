@@ -27,6 +27,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH=/opt/venv/bin:$PATH
 COPY --from=zitadel /app/zitadel /usr/local/bin/zitadel
+COPY deploy/zitadel.yaml /etc/zitadel/zitadel.yaml
 COPY --from=deps /opt/venv /opt/venv
 RUN useradd --create-home --uid 10001 app
 USER app

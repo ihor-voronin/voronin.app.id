@@ -1,0 +1,41 @@
+# ZITADEL runtime config for id.voronin.app (non-secret; secrets come from env, deploy/secrets).
+# Used by `zitadel start` (deploy/compose.yml mounts it) and by `id-migrate` (baked into the image).
+# Defaults: https://github.com/zitadel/zitadel/blob/v4.20.0/cmd/defaults.yaml
+
+Port: 8080
+ExternalDomain: id.voronin.app
+ExternalPort: 443
+ExternalSecure: true
+TLS:
+  Enabled: false # the edge Caddy terminates TLS and talks h2c to us
+
+Database:
+  postgres:
+    # The DSN comes from ZITADEL_DATABASE_POSTGRES_DSN: the owner role for migrate,
+    # the app role (`id_app`, CONNECTION LIMIT 10) for start.
+    MaxOpenConns: 8
+    MaxIdleConns: 4
+
+# The Postgres cache connector creates partitions in schema `cache` on start, which is DDL the
+# app role may not do. One container needs no shared cache: everything stays in memory.
+Caches:
+  Connectors:
+    Postgres:
+      Enabled: false
+    Memory:
+      Enabled: true
+  IdPFormCallbacks:
+    Connector: memory
+  FederatedLogouts:
+    Connector: memory
+
+LogStore:
+  Access:
+    Stdout:
+      Enabled: false
+
+DefaultInstance:
+  Features:
+    LoginV2:
+      Required: true
+      BaseURI: https://id.voronin.app/ui/v2/login/
