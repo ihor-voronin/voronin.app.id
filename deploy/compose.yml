@@ -69,6 +69,7 @@ services:
       # Until then the bridge answers 500 and ZITADEL refuses new IdP sign-ups (interruptOnError).
       ID_BRIDGE_KEY_INTENT: ${ID_BRIDGE_KEY_INTENT:-}
       ID_BRIDGE_KEY_USERINFO: ${ID_BRIDGE_KEY_USERINFO:-}
+      ID_BRIDGE_KEY_SESSION: ${ID_BRIDGE_KEY_SESSION:-}
       # The Telegram adapter (/bridge/telegram): our Telegram client id (the id_token's audience)
       # and the RSA key it re-signs Telegram's id_tokens with (base64 PEM, prod.env).
       ID_TELEGRAM_CLIENT_ID: ${ID_TELEGRAM_CLIENT_ID:?}

@@ -164,5 +164,20 @@ class Zitadel:
         for session in sessions:
             self.call("DELETE", f"/v2/sessions/{session['id']}")
 
+    def session(self, session_id: str) -> tuple[str, str]:
+        """(user id, browser fingerprint id) of a session; "" where it has none yet."""
+        data = self.call("GET", f"/v2/sessions/{session_id}").get("session") or {}
+        user = ((data.get("factors") or {}).get("user") or {}).get("id", "")
+        return str(user), str((data.get("userAgent") or {}).get("fingerprintId", ""))
+
+    def browser_sessions(self, fingerprint_id: str) -> list[tuple[str, str]]:
+        """(session id, user id) of every session of one browser (ZITADEL's user agent cookie)."""
+        query = {"queries": [{"userAgentQuery": {"fingerprintId": fingerprint_id}}]}
+        sessions = self.call("POST", "/v2/sessions/search", query).get("sessions", [])
+        return [(s["id"], str(((s.get("factors") or {}).get("user") or {}).get("id", ""))) for s in sessions]
+
+    def delete_session(self, session_id: str) -> None:
+        self.call("DELETE", f"/v2/sessions/{session_id}")
+
     def deactivate(self, user_id: str) -> None:
         self.call("POST", f"/v2/users/{user_id}/deactivate")

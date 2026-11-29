@@ -54,7 +54,10 @@ class FakeZitadel:
             return httpx.Response(200, json={})
         if (method, path) == ("POST", "/v2/actions/targets/search"):
             # Like ZITADEL: `false` is left out of the answer.
-            shown = [{**t, "restCall": {k: v for k, v in t["restCall"].items() if v}} for t in self.targets.values()]
+            shown = [
+                {**t, **({"restCall": {k: v for k, v in t["restCall"].items() if v}} if "restCall" in t else {})}
+                for t in self.targets.values()
+            ]
             return httpx.Response(200, json={"targets": shown})
         if (method, path) == ("POST", "/v2/actions/targets"):
             target_id = next(self.ids)
@@ -66,7 +69,8 @@ class FakeZitadel:
             # Like ZITADEL v4.20.0: interruptOnError=false in an update is taken as "not set".
             rest = {k: v for k, v in (body.pop("restCall", None) or {}).items() if v}
             target.update(body)
-            target["restCall"].update(rest)
+            if "restCall" in target:
+                target["restCall"].update(rest)
             return httpx.Response(200, json={})
         if method == "DELETE" and path.startswith("/v2/actions/targets/"):
             del self.targets[path.rsplit("/", 1)[1]]
@@ -182,15 +186,22 @@ def test_first_run_creates_everything(fake, zitadel, tmp_path: Path):
     }
     assert sorted(fake.policy_idps) == sorted(fake.idps)
     endpoints = sorted(t["endpoint"] for t in fake.targets.values())
-    assert endpoints == ["https://id.voronin.app/bridge/intent", "https://id.voronin.app/bridge/userinfo"]
+    assert endpoints == [
+        "https://id.voronin.app/bridge/intent",
+        "https://id.voronin.app/bridge/session",
+        "https://id.voronin.app/bridge/userinfo",
+    ]
     by_name = {t["name"]: t for t in fake.targets.values()}
     assert all(t["timeout"] == "10s" for t in by_name.values())
     # Without the intent target a Telegram user can't be created anyway: stop there.
     assert by_name["bridge-intent"]["restCall"] == {"interruptOnError": True}
     # The telegram_id claim must never block a token (the console's own sign-in included).
     assert by_name["bridge-userinfo"]["restCall"] == {"interruptOnError": False}
+    # One account per browser: called after the event, nothing waits for it.
+    assert by_name["bridge-session"]["restAsync"] == {} and "restCall" not in by_name["bridge-session"]
     conditions = sorted(json.dumps(e["condition"], sort_keys=True) for e in fake.executions)
     assert conditions == [
+        json.dumps({"event": {"event": "session.user.checked"}}, sort_keys=True),
         json.dumps({"function": {"name": "preuserinfo"}}, sort_keys=True),
         json.dumps({"response": {"method": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent"}}),
     ]
@@ -368,3 +379,16 @@ def test_dnd_client(fake, zitadel, tmp_path: Path):
     assert f"app dnd-web: created, client id {config['clientId']}" in report
     # Not id-bridge's business: dnd's client id stays out of id's prod.env.
     assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
+
+
+def test_session_target_created_async_and_replaced_if_it_was_a_call(fake, zitadel, tmp_path: Path):
+    prod = tmp_path / "prod.env"
+    configure(zitadel, SETTINGS, prod)
+    old = next(t for t in fake.targets.values() if t["name"] == "bridge-session")
+    del old["restAsync"]
+    old["restCall"] = {"interruptOnError": False}
+    report = configure(zitadel, SETTINGS, prod)
+    new = next(t for t in fake.targets.values() if t["name"] == "bridge-session")
+    assert new["id"] != old["id"] and new["restAsync"] == {}
+    assert "target bridge-session: recreated (new signing key)" in report
+    assert f"ID_BRIDGE_KEY_SESSION={new['signingKey']}" in prod.read_text(encoding="utf-8").splitlines()

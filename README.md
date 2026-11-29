@@ -30,6 +30,11 @@ is a `Provider` there plus its IdP in `id-configure`. Discord is laid in: `id-co
 its IdP once `configure.env` has `ID_DISCORD_CLIENT_ID` and `ID_DISCORD_CLIENT_SECRET`
 (Discord Developer Portal → OAuth2, redirect `https://id.voronin.app/idps/callback`).
 
+**One account per browser** (`src/id_bridge/single_account.py`): Login v2 would keep every
+account a browser signed in to and offer a picker. The async target on the event
+`session.user.checked` makes the bridge end that browser's sessions of other accounts, so a
+browser is signed in to one account at a time (services get back-channel logout).
+
 **The account page** (`https://id.voronin.app/account`, [docs/accounts.md](docs/accounts.md)): the
 person's sign-in methods, "Прив'язати …" for each provider, unlinking, and merging two accounts
 (the older one stays, services get `merged_subs`).
@@ -101,7 +106,7 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
 | File | What | Written by |
 | --- | --- | --- |
 | `database.env` / `migrate.env` | `ZITADEL_DATABASE_POSTGRES_DSN`: app role / owner role | vps-infra `scripts/new_project_secrets.py` |
-| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*`, `ID_BRIDGE_TELEGRAM_KEY` (base64 PEM RSA key of the Telegram adapter), `ID_TELEGRAM_CLIENT_ID`, `ID_IDPS`, `ID_ACCOUNT_CLIENT_ID`, `ID_ACCOUNT_PAT` (service user `id-account`), `ID_ACCOUNT_COOKIE_KEY` | generated once; `ID_BRIDGE_KEY_*`, `ID_IDPS` and `ID_ACCOUNT_*` by `id-configure` |
+| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*` (intent, userinfo, session), `ID_BRIDGE_TELEGRAM_KEY` (base64 PEM RSA key of the Telegram adapter), `ID_TELEGRAM_CLIENT_ID`, `ID_IDPS`, `ID_ACCOUNT_CLIENT_ID`, `ID_ACCOUNT_PAT` (service user `id-account`), `ID_ACCOUNT_COOKIE_KEY` | generated once; `ID_BRIDGE_KEY_*`, `ID_IDPS` and `ID_ACCOUNT_*` by `id-configure` |
 | `migrate-zitadel.env` | the first instance: org, human `owner` and its password, PAT paths | generated once |
 | `configure.env` | admin PAT, Telegram and Google client ID and secret; Discord's when it is on | the owner |
 | `telegram-bot.env` | `ID_TELEGRAM_BOT_TOKEN` of `@voronin_id_bot`; no container uses it yet | the owner (BotFather) |
