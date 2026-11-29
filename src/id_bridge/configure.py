@@ -10,7 +10,7 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
 - IdP "Google": scopes openid email profile;
 - both on the default login policy; for both, linking, creation, auto-creation, auto-update on;
 - Actions v2 targets bridge-intent and bridge-userinfo (https://id.voronin.app/bridge/...,
-  interrupt on error, 10 s) and their executions: the response of
+  10 s; only bridge-intent interrupts on error) and their executions: the response of
   UserService/RetrieveIdentityProviderIntent and the function preuserinfo.
 
 The targets' signing keys go straight into deploy/secrets/prod.env (git-crypt) as
@@ -34,6 +34,10 @@ TARGETS = {
     "bridge-userinfo": {"function": {"name": "preuserinfo"}},
 }
 KEY_ENV = {"bridge-intent": "ID_BRIDGE_KEY_INTENT", "bridge-userinfo": "ID_BRIDGE_KEY_USERINFO"}
+# Whether a failing bridge call stops ZITADEL. The intent target: yes, a Telegram user can't be
+# created without its email anyway. preuserinfo runs for every token, the console's included:
+# a bridge that is down must only drop the telegram_id claim, never block sign-in.
+INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False}
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +103,7 @@ def _ensure_idp(z: Zitadel, kind: str, body: dict[str, Any], same: dict[str, Any
 
 
 def _ensure_target(z: Zitadel, name: str, endpoint: str) -> tuple[str, str, str]:
-    wanted = {"endpoint": endpoint, "timeout": "10s", "restCall": {"interruptOnError": True}}
+    wanted = {"endpoint": endpoint, "timeout": "10s", "restCall": {"interruptOnError": INTERRUPT[name]}}
     targets = z.call("POST", "/v2/actions/targets/search").get("targets", [])
     existing = next((t for t in targets if t["name"] == name), None)
     if existing is None:

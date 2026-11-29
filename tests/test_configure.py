@@ -111,7 +111,12 @@ def test_first_run_creates_everything(fake, zitadel, tmp_path: Path):
     assert sorted(fake.policy_idps) == sorted(fake.idps)
     endpoints = sorted(t["endpoint"] for t in fake.targets.values())
     assert endpoints == ["https://id.voronin.app/bridge/intent", "https://id.voronin.app/bridge/userinfo"]
-    assert all(t["restCall"] == {"interruptOnError": True} and t["timeout"] == "10s" for t in fake.targets.values())
+    by_name = {t["name"]: t for t in fake.targets.values()}
+    assert all(t["timeout"] == "10s" for t in by_name.values())
+    # Without the intent target a Telegram user can't be created anyway: stop there.
+    assert by_name["bridge-intent"]["restCall"] == {"interruptOnError": True}
+    # The telegram_id claim must never block a token (the console's own sign-in included).
+    assert by_name["bridge-userinfo"]["restCall"] == {"interruptOnError": False}
     conditions = sorted(json.dumps(e["condition"], sort_keys=True) for e in fake.executions)
     assert conditions == [
         json.dumps({"function": {"name": "preuserinfo"}}, sort_keys=True),
