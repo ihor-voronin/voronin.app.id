@@ -376,6 +376,7 @@ def test_dnd_client(fake, zitadel, tmp_path: Path):
     assert config["postLogoutRedirectUris"] == ["https://dnd.voronin.app/"]
     assert config["backChannelLogoutUri"] == "https://dnd.voronin.app/api/v1/auth/backchannel-logout"
     assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert config["idTokenUserinfoAssertion"] is True  # names and telegram_id in the id_token
     assert f"app dnd-web: created, client id {config['clientId']}" in report
     # Not id-bridge's business: dnd's client id stays out of id's prod.env.
     assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
