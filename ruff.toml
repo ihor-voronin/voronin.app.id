@@ -1,0 +1,11 @@
+# Same rules as dnd-sheet.
+line-length = 119
+target-version = "py312"
+
+[lint]
+select = ["RUF", "E", "W", "F", "PL", "C4", "Q", "SIM", "LOG", "G", "T20", "I", "UP", "B"]
+ignore = ["PLR2004"]
+
+[lint.per-file-ignores]
+"tests/**" = ["PLR0913", "PLC0415"]
+"src/id_bridge/configure.py" = ["T201"]
