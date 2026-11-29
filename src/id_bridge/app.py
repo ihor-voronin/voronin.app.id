@@ -2,6 +2,7 @@
 
     POST /bridge/intent    response target of UserService/RetrieveIdentityProviderIntent
     POST /bridge/userinfo  function target `preuserinfo`
+    POST /bridge/session   async event target `session.user.checked`: one account per browser
     /bridge/telegram/...   an OIDC provider in front of Telegram (see id_bridge.telegram)
     /account...            the person's own page: sign-in methods, linking, merging (account_web)
     GET  /privacy          the privacy policy (linked from Google's consent screen)
@@ -32,11 +33,12 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from id_bridge.account_web import message
+from id_bridge.account_web import account_context, message
 from id_bridge.account_web import router as account_router
 from id_bridge.intent import patch_intent
 from id_bridge.providers import Idps
 from id_bridge.signature import SignatureError, verify
+from id_bridge.single_account import close_other_accounts
 from id_bridge.telegram import DEFAULT_ISSUER, Adapter, Signer, discovery
 from id_bridge.userinfo import append_claims
 from id_bridge.zitadel_api import ZitadelError
@@ -89,6 +91,31 @@ def _patch(payload: dict[str, Any]) -> dict[str, Any]:
 @app.post("/bridge/intent")
 async def intent(request: Request) -> JSONResponse:
     return await _handle(request, "ID_BRIDGE_KEY_INTENT", _patch)
+
+
+@app.post("/bridge/session")
+async def session_signed_in(request: Request) -> JSONResponse:
+    """A session got its user: end the same browser's sessions of other accounts."""
+    key = os.environ.get("ID_BRIDGE_KEY_SESSION", "")
+    if not key:
+        log.error("ID_BRIDGE_KEY_SESSION is not set: refusing the call")
+        return JSONResponse({"error": "bridge not configured"}, status_code=500)
+    body = await request.body()
+    try:
+        verify(request.headers.get("zitadel-signature", ""), body, key, now=time.time())
+        payload = json.loads(body)
+    except SignatureError as exc:
+        log.warning("%s: rejected call: %s", request.url.path, exc)
+        return JSONResponse({"error": "bad signature"}, status_code=400)
+    except ValueError:
+        return JSONResponse({"error": "bad json"}, status_code=400)
+    session_id = str(payload.get("aggregateID") or "") if isinstance(payload, dict) else ""
+    ctx = account_context()
+    if not session_id or ctx is None:
+        return JSONResponse({"error": "nothing to do" if ctx else "bridge not configured"},
+                            status_code=400 if ctx else 500)  # fmt: skip
+    closed = await run_in_threadpool(close_other_accounts, ctx.api, session_id)
+    return JSONResponse({"closed": len(closed)})
 
 
 @app.post("/bridge/userinfo")
