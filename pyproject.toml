@@ -33,7 +33,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"id_bridge" = ["*.sql"]
+"id_bridge" = ["*.sql", "*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -80,3 +80,4 @@ def test_site_routes():
     assert "reverse_proxy h2c://id-zitadel:8080" in site
     assert 'X-Frame-Options "DENY"' in site
     assert "respond /debug/metrics 404" in site
+    assert re.search(r"handle /privacy \{\s*reverse_proxy id-bridge:8000", site)

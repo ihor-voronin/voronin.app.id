@@ -90,3 +90,13 @@ def test_missing_key_env_is_500_not_bypass(client, monkeypatch):
 
 def test_healthz(client):
     assert client.get("/healthz").json() == {"ok": True}
+
+
+def test_privacy_page_in_ukrainian(client):
+    response = client.get("/privacy")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    text = response.text
+    assert "Політика конфіденційності" in text
+    for word in ("Telegram", "Google", "telegram_id", "видал"):
+        assert word in text
