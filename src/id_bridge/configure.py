@@ -18,9 +18,10 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
   10 s; only bridge-intent interrupts on error; a change of that flag recreates the target, as
   ZITADEL ignores `false` in an update) and their executions: the response of
   UserService/RetrieveIdentityProviderIntent and the function preuserinfo;
-- the account page (docs/accounts.md): project "id.voronin.app" with the OIDC app "account"
-  (web, code + PKCE, no secret), and the machine user "id-account" with ORG_USER_MANAGER on the
-  org and a PAT.
+- the client apps (CLIENTS: one project + one OIDC app per site, web, code + PKCE, no secret):
+  "account" (the account page, docs/accounts.md) and "dnd-web" (dnd.voronin.app, with
+  back-channel logout); every client id is in the report;
+- the machine user "id-account" with ORG_USER_MANAGER on the org and a PAT.
 
 What id-bridge needs goes straight into deploy/secrets/prod.env (git-crypt): the targets' signing
 keys ID_BRIDGE_KEY_INTENT / ID_BRIDGE_KEY_USERINFO, ID_IDPS (kind=IdP id), ID_ACCOUNT_CLIENT_ID,
@@ -175,9 +176,60 @@ def write_keys(path: Path, keys: dict[str, str]) -> bool:
     return True
 
 
-ACCOUNT_PROJECT = "id.voronin.app"
-ACCOUNT_APP = "account"
 ACCOUNT_USER = "id-account"
+
+
+@dataclass(frozen=True, slots=True)
+class ClientApp:
+    """A site that signs in through id.voronin.app: one ZITADEL project with one OIDC app.
+
+    Every client is a web app with code + PKCE and no secret (its tokens never leave its own
+    server, and there is no secret to hand over or rotate). A new site (lol, homebrew, media) is
+    a row in CLIENTS.
+    """
+
+    project: str
+    app: str
+    redirect_uris: tuple[str, ...]
+    post_logout_uris: tuple[str, ...]
+    backchannel_logout_uri: str = ""
+    env: str = ""  # where id-bridge needs the client id (prod.env), "" for none
+
+    def config(self) -> dict[str, Any]:
+        config: dict[str, Any] = {
+            "redirectUris": list(self.redirect_uris),
+            "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
+            "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
+            "appType": "OIDC_APP_TYPE_WEB",
+            "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
+            "postLogoutRedirectUris": list(self.post_logout_uris),
+            "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
+        }
+        if self.backchannel_logout_uri:
+            config["backChannelLogoutUri"] = self.backchannel_logout_uri
+        return config
+
+
+def clients(base: str) -> tuple[ClientApp, ...]:
+    return (
+        # id.voronin.app's own account page (docs/accounts.md).
+        ClientApp(
+            "id.voronin.app",
+            "account",
+            (f"{base}/account/callback",),
+            (f"{base}/account/signed-out",),
+            env="ID_ACCOUNT_CLIENT_ID",
+        ),
+        # dnd.voronin.app (dnd-sheet): its client id goes into dnd-sheet's own prod.env as
+        # DNDSHEET_ID_CLIENT_ID (the report prints it; it is not a secret).
+        ClientApp(
+            "dnd.voronin.app",
+            "dnd-web",
+            ("https://dnd.voronin.app/api/v1/auth/callback",),
+            ("https://dnd.voronin.app/",),
+            "https://dnd.voronin.app/api/v1/auth/backchannel-logout",
+        ),
+    )
 
 
 def _idps(z: Zitadel, s: Settings, rotate: bool, report: list[str]) -> Idps:
@@ -248,39 +300,30 @@ def _targets(z: Zitadel, s: Settings, report: list[str]) -> dict[str, str]:
     return keys
 
 
-def _account_app(z: Zitadel, s: Settings, report: list[str]) -> str:
-    """The account page's OIDC client. Returns its client id."""
-    query = {"queries": [{"nameQuery": {"name": ACCOUNT_PROJECT, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+def _ensure_client(z: Zitadel, client: ClientApp, report: list[str]) -> str:
+    """The client's project and OIDC app, created or brought to `client`. Returns its client id."""
+    query = {"queries": [{"nameQuery": {"name": client.project, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
     project = next(iter(z.call("POST", "/management/v1/projects/_search", query).get("result", [])), None)
     if project is None:
-        project_id = z.call("POST", "/management/v1/projects", {"name": ACCOUNT_PROJECT})["id"]
-        report.append(f"project {ACCOUNT_PROJECT}: created")
+        project_id = z.call("POST", "/management/v1/projects", {"name": client.project})["id"]
+        report.append(f"project {client.project}: created")
     else:
         project_id = project["id"]
-    base = s.zitadel_url.rstrip("/")
-    config = {
-        "redirectUris": [f"{base}/account/callback"],
-        "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
-        "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
-        "appType": "OIDC_APP_TYPE_WEB",
-        "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
-        "postLogoutRedirectUris": [f"{base}/account/signed-out"],
-        "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
-    }
+    config = client.config()
     apps = z.call("POST", f"/management/v1/projects/{project_id}/apps/_search").get("result", [])
-    app = next((a for a in apps if a.get("name") == ACCOUNT_APP), None)
+    app = next((a for a in apps if a.get("name") == client.app), None)
     if app is None:
-        created = z.call("POST", f"/management/v1/projects/{project_id}/apps/oidc", {"name": ACCOUNT_APP, **config})
-        report.append(f"app {ACCOUNT_APP}: created")
+        created = z.call("POST", f"/management/v1/projects/{project_id}/apps/oidc", {"name": client.app, **config})
+        report.append(f"app {client.app}: created, client id {created['clientId']}")
         return created["clientId"]
     current = app.get("oidcConfig") or {}
     # ZITADEL leaves enum values that are the default (WEB, BEARER) out of its answers.
     defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER"}
     if any(current.get(key, defaults.get(key)) != value for key, value in config.items()):
         z.call("PUT", f"/management/v1/projects/{project_id}/apps/{app['id']}/oidc_config", config)
-        report.append(f"app {ACCOUNT_APP}: updated")
+        report.append(f"app {client.app}: updated, client id {current['clientId']}")
     else:
-        report.append(f"app {ACCOUNT_APP}: unchanged")
+        report.append(f"app {client.app}: unchanged, client id {current['clientId']}")
     return current["clientId"]
 
 
@@ -316,7 +359,10 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     current = read_env_file(prod_env) if prod_env.exists() else {}
     keys = {"ID_IDPS": _idps(z, s, rotate_idp_secrets, report).format()}
     keys |= _targets(z, s, report)
-    keys["ID_ACCOUNT_CLIENT_ID"] = _account_app(z, s, report)
+    for client in clients(s.zitadel_url.rstrip("/")):
+        client_id = _ensure_client(z, client, report)
+        if client.env:
+            keys[client.env] = client_id
     pat = _account_user(z, bool(current.get("ID_ACCOUNT_PAT")), report)
     keys["ID_ACCOUNT_PAT"] = pat or current["ID_ACCOUNT_PAT"]
     keys["ID_ACCOUNT_COOKIE_KEY"] = current.get("ID_ACCOUNT_COOKIE_KEY") or secrets.token_urlsafe(32)
