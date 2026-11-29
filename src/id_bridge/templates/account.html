@@ -36,20 +36,24 @@
 
 <section class="card">
   <h2>Додати спосіб входу</h2>
-  {% if can_link %}
-  <p class="muted">Прив'яжіть ще один спосіб, і він вестиме в цей самий акаунт у всіх сервісах voronin.app.</p>
-  <div class="actions">
-    {% for p in can_link %}
-    <form method="post" action="/account/link">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <input type="hidden" name="kind" value="{{ p.kind }}">
-      <button class="primary" type="submit">Прив'язати {{ p.label }}</button>
-    </form>
+  <p class="muted">{% if can_link %}Прив'яжіть ще один спосіб, і він вестиме в цей самий акаунт у всіх сервісах
+    voronin.app.{% else %}Усі доступні способи входу вже прив'язані.{% endif %}</p>
+  <ul class="methods">
+    {% for p in providers %}
+    <li>
+      <span class="method"><b>{{ p.label }}</b>{% if p.name %}<span class="muted">{{ p.name }}</span>{% endif %}</span>
+      {% if p.linked %}
+      <span class="badge stays">✓ прив'язано</span>
+      {% else %}
+      <form method="post" action="/account/link">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="kind" value="{{ p.kind }}">
+        <button class="primary" type="submit">Прив'язати</button>
+      </form>
+      {% endif %}
+    </li>
     {% endfor %}
-  </div>
-  {% else %}
-  <p class="muted">Усі доступні способи входу вже прив'язані.</p>
-  {% endif %}
+  </ul>
 </section>
 
 <section class="card" id="merge">

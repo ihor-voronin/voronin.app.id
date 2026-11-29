@@ -96,8 +96,10 @@ def test_login_round_trip(client, api):
     page = client.get("/account")
     assert page.status_code == 200
     assert "a@gmail.com" in text(page)
-    assert "Прив'язати Telegram" in text(page) and "Прив'язати Discord" in text(page)
-    assert "Прив'язати Google" not in text(page)
+    linking = text(page).split("Додати спосіб входу")[1].split("Є ще один акаунт?")[0]
+    # Google is linked: shown as linked (with whose it is), not offered; Telegram and Discord are offered.
+    assert linking.count("Прив'язати</button>") == 2
+    assert linking.count("✓ прив'язано") == 1 and "a@gmail.com" in linking
     assert "Додати спосіб входу" in text(page) and "Є ще один акаунт?" in text(page)
 
 
@@ -304,10 +306,8 @@ def test_everything_linked_still_explains_merging(client, api):
     sign_in(client)
     page = text(client.get("/account"))
     assert "Усі доступні способи входу вже прив'язані." in page
-    assert (
-        "Є ще один акаунт?" in page
-        and "Прив'язати" not in page.split("Є ще один акаунт?")[0].split("Додати спосіб входу")[1]
-    )
+    linking = page.split("Додати спосіб входу")[1].split("Є ще один акаунт?")[0]
+    assert "Прив'язати</button>" not in linking and linking.count("✓ прив'язано") == 3
 
 
 def test_telegram_logo_asset(client):
