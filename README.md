@@ -24,6 +24,17 @@ target on `RetrieveIdentityProviderIntent` fills `tg<telegram id>@users.id.voron
 no claim, and services read that as "Telegram features off". Every call must be signed by
 ZITADEL (`ZITADEL-Signature`).
 
+**The Telegram adapter** (`/bridge/telegram`, `src/id_bridge/telegram.py`). ZITADEL v4.20.0 can't
+read Telegram's key set: it has an ES256K key on `secp256k1`, go-jose fails on it and ZITADEL
+drops the whole set ([zitadel/zitadel#12640](https://github.com/zitadel/zitadel/issues/12640),
+fix pending in [zitadel/oidc#1022](https://github.com/zitadel/oidc/pull/1022)). So the IdP
+"Telegram" points at `https://id.voronin.app/bridge/telegram`, a minimal OIDC provider: the
+browser still goes straight to `oauth.telegram.org/auth`, the token call goes through the bridge,
+which checks Telegram's id_token and signs the same claims again with its own RSA key
+(`ID_BRIDGE_TELEGRAM_KEY`). When a ZITADEL release has the fix, point the IdP back at
+`https://oauth.telegram.org` in `id-configure` and delete the adapter; users stay linked
+(same `sub`).
+
 **id-migrate** (the platform's migrate step, as the owner role `id`) runs `zitadel init schema`,
 `zitadel setup`, then gives `id_app` data rights in ZITADEL's schemas (`src/id_bridge/grants.sql`).
 
@@ -66,7 +77,7 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
 | File | What | Written by |
 | --- | --- | --- |
 | `database.env` / `migrate.env` | `ZITADEL_DATABASE_POSTGRES_DSN`: app role / owner role | vps-infra `scripts/new_project_secrets.py` |
-| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*` | generated once; keys by `id-configure` |
+| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*`, `ID_BRIDGE_TELEGRAM_KEY` (base64 PEM RSA key of the Telegram adapter), `ID_TELEGRAM_CLIENT_ID` | generated once; `ID_BRIDGE_KEY_*` by `id-configure` |
 | `migrate-zitadel.env` | the first instance: org, human `owner` and its password, PAT paths | generated once |
 | `configure.env` | admin PAT, Telegram and Google client ID and secret | the owner |
 | `telegram-bot.env` | `ID_TELEGRAM_BOT_TOKEN` of `@voronin_id_bot`; no container uses it yet | the owner (BotFather) |

@@ -5,8 +5,11 @@
 
 Brings ZITADEL to this state, creating or updating by name and never duplicating:
 
-- IdP "Telegram": generic OIDC on https://oauth.telegram.org, scopes openid profile, claims from
-  the id_token (Telegram has no UserInfo endpoint), PKCE;
+- IdP "Telegram": generic OIDC, scopes openid profile, claims from the id_token (Telegram has no
+  UserInfo endpoint), PKCE. Its issuer is id-bridge's adapter https://id.voronin.app/bridge/telegram,
+  not https://oauth.telegram.org: ZITADEL v4.20.0 can't read Telegram's key set
+  (id_bridge.telegram says why). Once a ZITADEL release can, set TELEGRAM_ISSUER to
+  https://oauth.telegram.org and run this again; users stay linked (same `sub`);
 - IdP "Google": scopes openid email profile;
 - both on the default login policy; for both, linking, creation, auto-creation, auto-update on;
 - Actions v2 targets bridge-intent and bridge-userinfo (https://id.voronin.app/bridge/...,
@@ -52,6 +55,10 @@ class Settings:
     @property
     def bridge_url(self) -> str:
         return f"{self.zitadel_url.rstrip('/')}/bridge"
+
+    @property
+    def telegram_issuer(self) -> str:
+        return f"{self.bridge_url}/telegram"
 
     @classmethod
     def from_env(cls, env: dict[str, str]) -> Settings:
@@ -129,7 +136,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     report: list[str] = []
     telegram = {
         "name": "Telegram",
-        "issuer": "https://oauth.telegram.org",
+        "issuer": s.telegram_issuer,
         "clientId": s.telegram_client_id,
         "clientSecret": s.telegram_client_secret,
         "scopes": ["openid", "profile"],
