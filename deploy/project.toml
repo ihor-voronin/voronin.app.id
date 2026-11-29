@@ -1,0 +1,24 @@
+# How vps-infra deploys this project (its scripts/deploy_app.py and the reusable
+# .github/workflows/deploy-app.yml): https://github.com/ihor-voronin/vps-infra/blob/main/docs/deploys.md
+slug = "id"
+image = "id:local"
+compose = "deploy/compose.yml"
+site = "deploy/site.caddy"
+container = "id-zitadel" # the one whose health decides the deploy
+health_url = "https://id.voronin.app/debug/healthz"
+server = "deploy/secrets/server.toml"        # host, user, port
+ssh_key = "deploy/secrets/ssh/deploy_ed25519" # this project's own deploy key
+# Before `up -d`: a one-shot container of this image runs `zitadel init schema`, `zitadel setup`
+# and the app-role grants as the owner role (src/id_bridge/migrate.py).
+migrate = ["id-migrate"]
+# migrate.env: the owner role's DSN (vps-infra/scripts/new_project_secrets.py);
+# prod.env: the masterkey (one copy for start and setup); migrate-zitadel.env: the first instance.
+migrate_env = ["deploy/secrets/migrate.env", "deploy/secrets/prod.env", "deploy/secrets/migrate-zitadel.env"]
+# /opt/id/state is mounted at /state into the migrate container: the first `zitadel setup`
+# writes the admin and login-client PATs there; id-login reads its PAT from it.
+migrate_state = true
+
+[files] # → /opt/id/<name>, mode 600
+".env" = "deploy/secrets/prod.env"             # compose interpolation: masterkey, cookie secret, bridge keys
+"database.env" = "deploy/secrets/database.env" # the app role's DSN
+"zitadel.yaml" = "deploy/zitadel.yaml"

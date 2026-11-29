@@ -1,0 +1,40 @@
+# Deploys https://id.voronin.app after a green CI on main.
+#
+# The deploy itself lives in vps-infra (the shared VPS): its reusable workflow checks this
+# repository out, unlocks git-crypt, builds the `runtime` image and runs its scripts/deploy_app.py
+# with deploy/project.toml (migrate with /opt/id/state mounted, then compose up, then the Caddy
+# site). A failed release rolls back to the previous one. vps-infra docs/deploys.md.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-id
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    # Only a green CI after a push to main, or a manual run from main by the owner
+    # (deploy-app.yml checks the owner again in its first step).
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        && github.triggering_actor == github.repository_owner)
+    uses: ihor-voronin/vps-infra/.github/workflows/deploy-app.yml@v1
+    with:
+      platform-ref: v1 # keep equal to the tag in `uses:`
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      target: runtime
+      url: https://id.voronin.app
+    secrets: inherit # GIT_CRYPT_KEY

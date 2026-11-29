@@ -1,0 +1,85 @@
+# voronin.app.id
+
+**id.voronin.app**: one sign-in (SSO) for every service on voronin.app. It runs
+[ZITADEL](https://zitadel.com) as the OpenID Connect provider, with sign-in through Telegram and
+Google, plus `id-bridge`, the small piece ZITADEL doesn't do by itself. The services
+(dnd.voronin.app and the next ones) are ordinary OIDC clients with their own sessions.
+
+- Concept and decisions: https://claude.ai/artifact/6xYtRUshfP3PsxrgQQckFu
+- Stage 1 plan: [docs/superpowers/plans/2026-11-29-stage-1.md](docs/superpowers/plans/2026-11-29-stage-1.md)
+- Platform (server, Postgres, edge Caddy, deploys): [vps-infra](https://github.com/ihor-voronin/vps-infra)
+
+## What runs
+
+| Container | What | Memory limit |
+| --- | --- | --- |
+| `id-zitadel` | `ghcr.io/zitadel/zitadel:v4.20.0`, `start` as the app role `id_app` (no DDL, caches in memory) | 384m |
+| `id-login` | `ghcr.io/zitadel/zitadel-login:v4.20.0`, Login v2 at `/ui/v2/login` | 192m |
+| `id-bridge` | this repository's image: the Actions v2 targets at `/bridge/*` | 128m |
+
+**id-bridge.** Telegram OIDC gives no email, and ZITADEL won't create a user without one. The
+target on `RetrieveIdentityProviderIntent` fills `tg<telegram id>@users.id.voronin.app`
+(verified, never mailed), the names, and user metadata `telegram_id`. The function target
+`preuserinfo` turns that metadata into a plain `telegram_id` claim. A user without Telegram gets
+no claim, and services read that as "Telegram features off". Every call must be signed by
+ZITADEL (`ZITADEL-Signature`).
+
+**id-migrate** (the platform's migrate step, as the owner role `id`) runs `zitadel init schema`,
+`zitadel setup`, then gives `id_app` data rights in ZITADEL's schemas (`src/id_bridge/grants.sql`).
+
+**id-configure** sets the instance up as code: the Telegram and Google IdPs, the login policy,
+and the Actions v2 targets and executions. It writes the targets' signing keys into
+`deploy/secrets/prod.env`.
+
+## Names (voronin.app convention)
+
+Repo `voronin.app.id`, domain `id.voronin.app`, slug `id` (database `id`, roles `id`/`id_app`,
+`/opt/id`), containers `id-*`, Telegram login bot `@voronin_id_bot`.
+
+## Develop
+
+```powershell
+uv sync
+uv run ruff check . ; uv run ruff format --check . ; uv run pytest
+docker build --target runtime -t id:local . ; uv run pytest -m integration
+```
+
+The integration tests need Docker: PostgreSQL 18 set up like vps-infra does it
+(`tests/integration/fixtures` are copies of its `postgresql.conf` and `create-project.sql`; keep
+them in step), then `id-migrate`, then `zitadel start` as the app role.
+
+## Secrets (`deploy/secrets/`, git-crypt)
+
+| File | What | Written by |
+| --- | --- | --- |
+| `database.env` / `migrate.env` | `ZITADEL_DATABASE_POSTGRES_DSN`: app role / owner role | vps-infra `scripts/new_project_secrets.py` |
+| `prod.env` | `ZITADEL_MASTERKEY` (never changes), `ID_LOGIN_COOKIE_SECRET`, `ID_BRIDGE_KEY_*` | generated once; keys by `id-configure` |
+| `migrate-zitadel.env` | the first instance: org, human `owner` and its password, PAT paths | generated once |
+| `configure.env` | admin PAT, Telegram and Google client ID and secret | the owner |
+| `server.toml`, `ssh/deploy_ed25519` | where and how to deploy | the owner |
+
+## First deploy (owner runbook)
+
+1. **Repository.** Add the git-crypt key as the Actions secret `GIT_CRYPT_KEY`
+   (`git-crypt export-key` → base64, as in dnd-sheet). Create the deploy key:
+   `ssh-keygen -t ed25519 -C id-deploy -f deploy/secrets/ssh/deploy_ed25519`.
+2. **vps-infra.** Run
+   `python scripts/new_project_secrets.py id --app-repo ../voronin.app.id --url-env ZITADEL_DATABASE_POSTGRES_DSN`.
+   Merge the PR with `projects/id.toml` and the migrate options (`migrate_env` list,
+   `migrate_state`), then move the `v1` tag. Run `terraform apply` (DNS `id`), then the platform deploy.
+3. **Telegram.** In @BotFather, create `@voronin_id_bot` («Вхід · voronin.app»). Under Bot
+   Settings → Login Widget, set Allowed URLs `https://id.voronin.app` and
+   `https://id.voronin.app/idps/callback`. Put the Client ID and Secret into `configure.env`.
+4. **Google.** In Google Cloud, create an OAuth client (Web) with redirect URI
+   `https://id.voronin.app/idps/callback`. Set the consent screen to "In production" and the
+   scopes to `openid email profile`. Put the Client ID and Secret into `configure.env`.
+5. **Deploy.** Merge to main or press Deploy. The first `setup` creates the instance and writes
+   `/opt/id/state/admin.pat` and `login-client.pat`.
+6. **Configure.** Copy the admin PAT into `configure.env`
+   (`ssh root@<server> cat /opt/id/state/admin.pat`). Run `uv run id-configure`, commit
+   `prod.env` (it now has the bridge keys), and deploy again.
+7. **Check.** Sign in at https://id.voronin.app/ui/console with Telegram and with Google. A
+   second sign-in must give the same user. The user's metadata must have `telegram_id`.
+
+Later decisions (concept doc): turning off password registration once the owner has Telegram or
+Google linked, passkeys, the Mini App sign-in, merging accounts, dnd-sheet as the first client.

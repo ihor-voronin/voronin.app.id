@@ -1,0 +1,80 @@
+# Production on the shared VPS (vps-infra): written to /opt/id/compose.yml by vps-infra's
+# scripts/deploy_app.py (deploy/project.toml). The edge Caddy serves HTTPS and reaches these
+# containers by name on the `edge` network (deploy/site.caddy).
+#
+#   id-zitadel  ZITADEL itself, as the app role id_app (database.env): no DDL, caches in memory
+#   id-login    ZITADEL Login v2; its PAT was written by id-migrate's first `zitadel setup`
+#   id-bridge   this repository's image: the Actions v2 targets (email and telegram_id)
+#
+# Secrets come from /opt/id/.env (deploy/secrets/prod.env) by compose interpolation, each only
+# into the container that needs it.
+name: id
+
+x-logging: &logging # json-file, rotated: at most 3 × 10 MB per container
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  id-zitadel:
+    image: ghcr.io/zitadel/zitadel:v4.20.0
+    container_name: id-zitadel
+    command: ["start", "--config", "/zitadel.yaml", "--masterkeyFromEnv"]
+    env_file: [database.env] # ZITADEL_DATABASE_POSTGRES_DSN, the app role
+    environment:
+      ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?}
+    volumes:
+      - ./zitadel.yaml:/zitadel.yaml:ro
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready", "--config", "/zitadel.yaml"]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    mem_limit: 384m
+    logging: *logging
+    networks: [edge, pg]
+    restart: unless-stopped
+
+  id-login:
+    image: ghcr.io/zitadel/zitadel-login:v4.20.0
+    container_name: id-login
+    user: "0" # reads the PAT that id-migrate (root) wrote into /opt/id/state
+    environment:
+      ZITADEL_API_URL: http://id-zitadel:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /state/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${ID_LOGIN_COOKIE_SECRET:?}
+      CUSTOM_REQUEST_HEADERS: Host:id.voronin.app,X-Forwarded-Proto:https
+    volumes:
+      - ./state:/state:ro
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      id-zitadel: { condition: service_healthy }
+    mem_limit: 192m
+    logging: *logging
+    networks: [edge]
+    restart: unless-stopped
+
+  id-bridge:
+    image: ${DEPLOY_IMAGE:-id:local}
+    container_name: id-bridge
+    environment:
+      # Signing keys of the Actions v2 targets; `id-configure` writes them into prod.env.
+      # Until then the bridge answers 500 and ZITADEL refuses new IdP sign-ups (interruptOnError).
+      ID_BRIDGE_KEY_INTENT: ${ID_BRIDGE_KEY_INTENT:-}
+      ID_BRIDGE_KEY_USERINFO: ${ID_BRIDGE_KEY_USERINFO:-}
+    mem_limit: 128m
+    logging: *logging
+    networks: [edge]
+    restart: unless-stopped
+
+networks:
+  edge:
+    external: true
+  pg:
+    external: true

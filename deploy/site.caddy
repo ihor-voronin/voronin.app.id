@@ -1,0 +1,36 @@
+# The site block of id.voronin.app in vps-infra's edge Caddy (/opt/edge/sites/id.caddy).
+# Caddy obtains the certificate itself and redirects http:// to https://. Global options
+# and the bare-IP redirect live in vps-infra's edge/Caddyfile, not here.
+id.voronin.app {
+	encode zstd gzip
+
+	# HTTPS only; no MIME sniffing; nothing of the login in someone else's frame;
+	# no URL (with codes and tokens in it) leaks to other sites.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# ZITADEL's metrics are for us, not for the internet.
+	respond /debug/metrics 404
+
+	# Login v2 (Next.js).
+	handle /ui/v2/login* {
+		reverse_proxy id-login:3000
+	}
+
+	# The Actions v2 targets. ZITADEL calls them on this public name: its default deny list
+	# blocks private addresses, so the call goes out and comes back in here. Every call is
+	# signed (ZITADEL-Signature), and id-bridge refuses anything else.
+	handle /bridge/* {
+		reverse_proxy id-bridge:8000
+	}
+
+	# Everything else: OIDC, the APIs (gRPC and REST), the console.
+	handle {
+		reverse_proxy h2c://id-zitadel:8080
+	}
+}

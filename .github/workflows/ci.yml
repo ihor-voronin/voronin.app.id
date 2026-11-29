@@ -1,0 +1,61 @@
+# CI: every PR into main and every push to main.
+#
+#   checks       ruff, the unit tests, the deploy files (compose and Caddy parse) and that every
+#                file in deploy/secrets/ is encrypted in git (git-crypt);
+#   integration  the image, then id-migrate against PostgreSQL 18 set up like vps-infra does it,
+#                and `zitadel start` as the app role (tests/integration).
+# On main, deploy.yml runs the deploy after a green CI.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: pip install uv && uv sync --frozen
+      - name: Secrets are encrypted
+        run: python scripts/check_secrets_encrypted.py
+      - name: Ruff
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Unit tests
+        run: uv run pytest
+      - name: Deploy files parse
+        run: |
+          mkdir -p /tmp/deploy && cp deploy/compose.yml deploy/site.caddy /tmp/deploy/ && touch /tmp/deploy/database.env
+          ZITADEL_MASTERKEY=x ID_LOGIN_COOKIE_SECRET=y docker compose -f /tmp/deploy/compose.yml config -q
+          docker run --rm -v /tmp/deploy/site.caddy:/etc/caddy/Caddyfile:ro caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  integration:
+    name: integration
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: pip install uv && uv sync --frozen
+      - name: Image
+        run: docker build --target runtime -t id:local .
+      - name: Migrate and start as the app role
+        run: uv run pytest -m integration -v

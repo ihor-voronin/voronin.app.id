@@ -1,0 +1,28 @@
+# The Rollback button: Actions → Rollback → Run workflow (from main).
+#
+# The running release and the previous one swap places on the server (vps-infra's
+# deploy-app.yml with `action: rollback`): nothing is built or uploaded. Pressing it again goes
+# forward. Migrations are forward-only and aren't undone: ZITADEL's own `setup` keeps the
+# previous release working on the same database only within the same minor version.
+name: Rollback
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-id # never at the same time as a deploy
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: rollback
+    if: github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner
+    uses: ihor-voronin/vps-infra/.github/workflows/deploy-app.yml@v1
+    with:
+      platform-ref: v1 # keep equal to the tag in `uses:`
+      action: rollback
+      url: https://id.voronin.app
+    secrets: inherit # GIT_CRYPT_KEY

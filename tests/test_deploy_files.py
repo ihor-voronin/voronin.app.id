@@ -1,0 +1,82 @@
+"""The deploy files keep the platform's rules (vps-infra docs/platform.md) and the plan's limits."""
+
+import re
+import tomllib
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DEPLOY = ROOT / "deploy"
+VERSION = "v4.20.0"
+LIMITS = {"id-zitadel": "384m", "id-login": "192m", "id-bridge": "128m"}
+
+
+def compose() -> dict:
+    return yaml.safe_load((DEPLOY / "compose.yml").read_text(encoding="utf-8"))
+
+
+def test_compose_services_limits_and_logging():
+    services = compose()["services"]
+    assert set(services) == set(LIMITS)
+    for name, service in services.items():
+        assert service["container_name"] == name
+        assert service["mem_limit"] == LIMITS[name]
+        assert service["logging"] == {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
+        assert service["restart"] == "unless-stopped"
+
+
+def test_compose_images_pinned():
+    services = compose()["services"]
+    assert services["id-zitadel"]["image"] == f"ghcr.io/zitadel/zitadel:{VERSION}"
+    assert services["id-login"]["image"] == f"ghcr.io/zitadel/zitadel-login:{VERSION}"
+    assert services["id-bridge"]["image"] == "${DEPLOY_IMAGE:-id:local}"
+    assert f"ARG ZITADEL_VERSION={VERSION}" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_compose_networks():
+    data = compose()
+    assert data["networks"] == {"edge": {"external": True}, "pg": {"external": True}}
+    assert data["services"]["id-zitadel"]["networks"] == ["edge", "pg"]
+    assert data["services"]["id-login"]["networks"] == ["edge"]
+    assert data["services"]["id-bridge"]["networks"] == ["edge"]
+
+
+def test_secrets_only_where_needed():
+    services = compose()["services"]
+    zitadel_env = services["id-zitadel"]["environment"]
+    assert zitadel_env == {"ZITADEL_MASTERKEY": "${ZITADEL_MASTERKEY:?}"}
+    assert services["id-zitadel"]["env_file"] == ["database.env"]
+    assert "ZITADEL_MASTERKEY" not in str(services["id-login"]) + str(services["id-bridge"])
+    assert "database.env" not in str(services["id-login"]) + str(services["id-bridge"])
+    assert services["id-login"]["volumes"] == ["./state:/state:ro"]
+
+
+def test_project_file():
+    project = tomllib.loads((DEPLOY / "project.toml").read_text(encoding="utf-8"))
+    assert project["slug"] == "id"
+    assert project["image"] == "id:local"
+    assert project["container"] == "id-zitadel"
+    assert project["health_url"] == "https://id.voronin.app/debug/healthz"
+    assert project["migrate"] == ["id-migrate"]
+    assert project["migrate_env"] == [
+        "deploy/secrets/migrate.env",
+        "deploy/secrets/prod.env",
+        "deploy/secrets/migrate-zitadel.env",
+    ]
+    assert project["migrate_state"] is True
+    assert project["files"] == {
+        ".env": "deploy/secrets/prod.env",
+        "database.env": "deploy/secrets/database.env",
+        "zitadel.yaml": "deploy/zitadel.yaml",
+    }
+
+
+def test_site_routes():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    assert re.search(r"^id\.voronin\.app \{", site, re.MULTILINE)
+    assert re.search(r"handle /ui/v2/login\* \{\s*reverse_proxy id-login:3000", site)
+    assert re.search(r"handle /bridge/\* \{\s*reverse_proxy id-bridge:8000", site)
+    assert "reverse_proxy h2c://id-zitadel:8080" in site
+    assert 'X-Frame-Options "DENY"' in site
+    assert "respond /debug/metrics 404" in site
