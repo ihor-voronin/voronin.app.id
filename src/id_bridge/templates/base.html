@@ -8,7 +8,7 @@
 <link rel="icon" href="/account/assets/iv.svg" type="image/svg+xml">
 <title>{{ title or "Акаунт" }} · voronin.app</title>
 <style>
-  /* The voronin.app brand «Сигнал» (ihor-voronin/voronin.app.brand): dark first, light by the system. */
+  /* The voronin.app brand «Сигнал» (ihor-voronin/voronin.app.brand): dark only. */
   @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-cyrillic-400-normal.woff2) format("woff2");
                unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-cyrillic-600-normal.woff2) format("woff2");
@@ -20,11 +20,6 @@
   :root { color-scheme: dark; --bg: #0c111b; --card: #131a27; --raised: #1a2333; --text: #e6ecf5; --muted: #8e9ab0;
           --line: #243046; --field-line: #66738c; --accent: #6ad7e5; --on-accent: #06222a; --accent-soft: #10313a;
           --danger: #ff8f8a; --danger-soft: #3a1a1f; --ok: #6fd39b; --ok-soft: #12301f; }
-  @media (prefers-color-scheme: light) {
-    :root { color-scheme: light; --bg: #f3f5f8; --card: #ffffff; --raised: #f7f8fb; --text: #0c111b; --muted: #4e5a70;
-            --line: #d5dbe5; --field-line: #717d92; --accent: #0a6c7a; --on-accent: #ffffff; --accent-soft: #ddf3f6;
-            --danger: #b42318; --danger-soft: #fdeceb; --ok: #1f7a4d; --ok-soft: #e3f4ea; }
-  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 16px/1.5 Onest, "Segoe UI", system-ui, sans-serif; }

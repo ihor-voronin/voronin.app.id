@@ -422,6 +422,7 @@ def test_branding_colours_assets_and_activation(fake, zitadel, tmp_path: Path):
     active = fake.label_active
     assert active["primaryColorDark"] == "#6ad7e5"
     assert active["backgroundColorDark"] == "#0c111b"
+    assert active["backgroundColor"] == "#0c111b"  # dark only: the light variant is dark too
     assert active["disableWatermark"] is True
     assert active["hideLoginNameSuffix"] is True  # kept: not ours
     assert sorted(fake.uploads) == ["icon", "icon/dark", "logo", "logo/dark"]

@@ -23,8 +23,8 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
   "account" (the account page, docs/accounts.md) and "dnd-web" (dnd.voronin.app, with
   back-channel logout); every client id is in the report;
 - the machine user "id-account" with ORG_USER_MANAGER on the org and a PAT;
-- the instance branding (label policy) in the colours of the voronin.app brand «Сигнал»
-  (BRANDING; values from ihor-voronin/voronin.app.brand tokens/tokens.json), the ZITADEL
+- the instance branding (label policy) in the colours of the voronin.app brand «Сигнал», dark
+  in both of ZITADEL's variants (BRANDING; values from ihor-voronin/voronin.app.brand tokens/tokens.json), the ZITADEL
   watermark off, activated; the logo and the icon (deploy/branding/) uploaded when the active
   policy has none.
 
@@ -67,24 +67,16 @@ KEY_ENV = {
 # bridge-session is called asynchronously after the event (restAsync): nothing to interrupt.
 INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False, "bridge-session": None}
 
-# The voronin.app brand «Сигнал» (voronin.app.brand tokens/tokens.json): light, then dark.
+# The voronin.app brand «Сигнал» (voronin.app.brand tokens/tokens.json). The brand is dark only,
+# so ZITADEL's light variant gets the dark values too: the login is dark whatever the system says.
 # primary = accent, background = bg, warn = danger, font = ink. All text pairs pass WCAG AA.
-BRANDING = {
-    "primaryColor": "#0a6c7a",
-    "backgroundColor": "#f3f5f8",
-    "warnColor": "#b42318",
-    "fontColor": "#0c111b",
-    "primaryColorDark": "#6ad7e5",
-    "backgroundColorDark": "#0c111b",
-    "warnColorDark": "#ff8f8a",
-    "fontColorDark": "#e6ecf5",
-    "disableWatermark": True,
-}
+_DARK = {"primaryColor": "#6ad7e5", "backgroundColor": "#0c111b", "warnColor": "#ff8f8a", "fontColor": "#e6ecf5"}
+BRANDING = {**_DARK, **{f"{k}Dark": v for k, v in _DARK.items()}, "disableWatermark": True}
 BRANDING_DIR = Path(__file__).resolve().parents[2] / "deploy" / "branding"
 # Asset path under /assets/v1/instance/policy/label/ → file in deploy/branding, and the label
 # policy field that shows it is set.
 BRANDING_ASSETS = {
-    "logo": ("logo-light.png", "logoUrl"),
+    "logo": ("logo-dark.png", "logoUrl"),
     "logo/dark": ("logo-dark.png", "logoUrlDark"),
     "icon": ("icon.png", "iconUrl"),
     "icon/dark": ("icon.png", "iconUrlDark"),
