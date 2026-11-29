@@ -1,0 +1,20 @@
+/* voronin-telegram-icon
+ * The official Telegram logo (src/id_bridge/static/telegram-logo.svg, from telegram.org/img/t_logo.svg,
+ * served by id-bridge at /account/assets/: Login v2's CSP allows images from 'self' only, no data:)
+ * on Login v2's Telegram button. Login v2 draws icons only for its built-in IdP types; our
+ * Telegram is a generic OIDC IdP, the only one, so its button is the form with provider=oidc.
+ * id-login appends this file to Login v2's stylesheets when it starts (deploy/compose.yml).
+ * Laid out like the Google button: a 48px icon box, the name next to it.
+ */
+form:has(input[name="provider"][value="oidc"]) button > div > div::before {
+  content: "";
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: url("/account/assets/telegram-logo.svg") center / 26px 26px no-repeat;
+}
+form:has(input[name="provider"][value="oidc"]) button > div > div > span {
+  width: auto;
+  margin-left: 1rem;
+  text-align: left;
+}

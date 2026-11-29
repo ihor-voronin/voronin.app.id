@@ -22,3 +22,4 @@ migrate_state = true
 ".env" = "deploy/secrets/prod.env"             # compose interpolation: masterkey, cookie secret, bridge keys
 "database.env" = "deploy/secrets/database.env" # the app role's DSN
 "zitadel.yaml" = "deploy/zitadel.yaml"
+"telegram-icon.css" = "deploy/login/telegram-icon.css" # id-login: the Telegram button's icon

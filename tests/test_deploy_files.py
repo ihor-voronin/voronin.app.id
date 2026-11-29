@@ -56,7 +56,7 @@ def test_secrets_only_where_needed():
     assert services["id-zitadel"]["env_file"] == ["database.env"]
     assert "ZITADEL_MASTERKEY" not in str(services["id-login"]) + str(services["id-bridge"])
     assert "database.env" not in str(services["id-login"]) + str(services["id-bridge"])
-    assert services["id-login"]["volumes"] == ["./state:/state:ro"]
+    assert services["id-login"]["volumes"] == ["./state:/state:ro", "./telegram-icon.css:/patch/telegram-icon.css:ro"]
     bridge_env = services["id-bridge"]["environment"]
     assert bridge_env["ID_BRIDGE_TELEGRAM_KEY"] == "${ID_BRIDGE_TELEGRAM_KEY:?}"
     assert bridge_env["ID_TELEGRAM_CLIENT_ID"] == "${ID_TELEGRAM_CLIENT_ID:?}"
@@ -94,6 +94,7 @@ def test_project_file():
         ".env": "deploy/secrets/prod.env",
         "database.env": "deploy/secrets/database.env",
         "zitadel.yaml": "deploy/zitadel.yaml",
+        "telegram-icon.css": "deploy/login/telegram-icon.css",
     }
 
 
@@ -107,3 +108,16 @@ def test_site_routes():
     assert "respond /debug/metrics 404" in site
     assert re.search(r"handle /privacy \{\s*reverse_proxy id-bridge:8000", site)
     assert re.search(r"handle /account\* \{\s*reverse_proxy id-bridge:8000", site)
+
+
+def test_login_gets_the_telegram_icon():
+    login = compose()["services"]["id-login"]
+    script = login["entrypoint"][-1]
+    # Appended once (the marker), then Login v2's own entrypoint and command, unchanged.
+    assert "grep -q voronin-telegram-icon" in script
+    assert script.rstrip().endswith("exec /app/entrypoint.sh node apps/login/server.js")
+    css = (DEPLOY / "login" / "telegram-icon.css").read_text(encoding="utf-8")
+    assert css.startswith("/* voronin-telegram-icon")
+    assert 'form:has(input[name="provider"][value="oidc"])' in css
+    # Login v2's CSP: img-src 'self' (no data: URLs), so the logo comes from id-bridge.
+    assert 'url("/account/assets/telegram-logo.svg")' in css and 'url("data:' not in css
