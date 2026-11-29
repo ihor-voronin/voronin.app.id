@@ -57,6 +57,7 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
 | `migrate-zitadel.env` | the first instance: org, human `owner` and its password, PAT paths | generated once |
 | `configure.env` | admin PAT, Telegram and Google client ID and secret | the owner |
 | `telegram-bot.env` | `ID_TELEGRAM_BOT_TOKEN` of `@voronin_id_bot`; no container uses it yet | the owner (BotFather) |
+| `google-oauth-client.json` | the OAuth client as Google Cloud downloads it (project `voronin-app`); a copy of what `configure.env` holds | the owner (Google Cloud) |
 | `server.toml`, `ssh/deploy_ed25519` | where and how to deploy | the owner |
 
 ## First deploy (owner runbook)
