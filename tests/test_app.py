@@ -17,6 +17,7 @@ def client(monkeypatch):
     monkeypatch.setenv("ID_BRIDGE_KEY_INTENT", INTENT_KEY)
     monkeypatch.setenv("ID_BRIDGE_KEY_USERINFO", USERINFO_KEY)
     monkeypatch.delenv("ID_SERVICE_EMAIL_DOMAIN", raising=False)
+    monkeypatch.setenv("ID_IDPS", "telegram=1,google=2")
     return TestClient(app)
 
 
@@ -31,7 +32,7 @@ INTENT_CALL = {
     "fullMethod": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent",
     "request": {"idpIntentId": "1"},
     "response": {
-        "idpInformation": {"rawInformation": {"sub": "s", "id": 42, "name": "Bob"}},
+        "idpInformation": {"idpId": "1", "rawInformation": {"sub": "s", "id": 42, "name": "Bob"}},
         "createUser": {"human": {"email": {"email": ""}, "profile": {}}},
     },
 }

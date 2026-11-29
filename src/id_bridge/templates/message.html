@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <p>{{ text }}</p>
+  <div class="actions">
+    {% if back %}<a class="button" href="/account">До акаунта</a>{% endif %}
+    {% if login %}<a class="button primary" href="/account/login">Увійти</a>{% endif %}
+  </div>
+</section>
+{% endblock %}

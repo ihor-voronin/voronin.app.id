@@ -3,6 +3,7 @@
     POST /bridge/intent    response target of UserService/RetrieveIdentityProviderIntent
     POST /bridge/userinfo  function target `preuserinfo`
     /bridge/telegram/...   an OIDC provider in front of Telegram (see id_bridge.telegram)
+    /account...            the person's own page: sign-in methods, linking, merging (account_web)
     GET  /privacy          the privacy policy (linked from Google's consent screen)
     GET  /healthz
 
@@ -31,13 +32,25 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from id_bridge.account_web import message
+from id_bridge.account_web import router as account_router
 from id_bridge.intent import patch_intent
+from id_bridge.providers import Idps
 from id_bridge.signature import SignatureError, verify
 from id_bridge.telegram import DEFAULT_ISSUER, Adapter, Signer, discovery
 from id_bridge.userinfo import append_claims
+from id_bridge.zitadel_api import ZitadelError
 
 log = logging.getLogger("id_bridge")
 app = FastAPI(title="id-bridge", docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(account_router)
+
+
+@app.exception_handler(ZitadelError)
+async def zitadel_failed(request: Request, exc: ZitadelError) -> HTMLResponse:
+    log.error("%s: ZITADEL call failed: %s", request.url.path, exc)
+    return message("Сервер входу зараз не відповідає як слід. Спробуйте трохи пізніше.", status=502, back=True)
+
 
 DEFAULT_EMAIL_DOMAIN = "users.id.voronin.app"
 
@@ -61,14 +74,21 @@ async def _handle(request: Request, key_env: str, answer: Callable[[dict[str, An
     return JSONResponse(answer(payload))
 
 
+def idps() -> Idps:
+    """This instance's IdPs (ID_IDPS, written by id-configure). Without them no sign-up is patched."""
+    return Idps.parse(os.environ.get("ID_IDPS", ""))
+
+
+def _patch(payload: dict[str, Any]) -> dict[str, Any]:
+    response = payload.get("response") or {}
+    idp_id = str((response.get("idpInformation") or {}).get("idpId", ""))
+    domain = os.environ.get("ID_SERVICE_EMAIL_DOMAIN") or DEFAULT_EMAIL_DOMAIN
+    return patch_intent(response, email_domain=domain, provider=idps().provider(idp_id))
+
+
 @app.post("/bridge/intent")
 async def intent(request: Request) -> JSONResponse:
-    domain = os.environ.get("ID_SERVICE_EMAIL_DOMAIN") or DEFAULT_EMAIL_DOMAIN
-    return await _handle(
-        request,
-        "ID_BRIDGE_KEY_INTENT",
-        lambda payload: patch_intent(payload.get("response") or {}, email_domain=domain),
-    )
+    return await _handle(request, "ID_BRIDGE_KEY_INTENT", _patch)
 
 
 @app.post("/bridge/userinfo")
