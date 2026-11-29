@@ -17,7 +17,8 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
 - Actions v2 targets bridge-intent and bridge-userinfo (https://id.voronin.app/bridge/...,
   10 s; only bridge-intent interrupts on error; a change of that flag recreates the target, as
   ZITADEL ignores `false` in an update) and their executions: the response of
-  UserService/RetrieveIdentityProviderIntent and the function preuserinfo;
+  UserService/RetrieveIdentityProviderIntent and the function preuserinfo; bridge-session
+  (async) on the event session.user.checked: one account per browser;
 - the client apps (CLIENTS: one project + one OIDC app per site, web, code + PKCE, no secret):
   "account" (the account page, docs/accounts.md) and "dnd-web" (dnd.voronin.app, with
   back-channel logout); every client id is in the report;
@@ -47,12 +48,20 @@ OPTIONS = {"isLinkingAllowed": True, "isCreationAllowed": True, "isAutoCreation"
 TARGETS = {
     "bridge-intent": {"response": {"method": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent"}},
     "bridge-userinfo": {"function": {"name": "preuserinfo"}},
+    # One account per browser: after a sign-in, the bridge closes the browser's sessions of other
+    # accounts (id_bridge.single_account).
+    "bridge-session": {"event": {"event": "session.user.checked"}},
 }
-KEY_ENV = {"bridge-intent": "ID_BRIDGE_KEY_INTENT", "bridge-userinfo": "ID_BRIDGE_KEY_USERINFO"}
+KEY_ENV = {
+    "bridge-intent": "ID_BRIDGE_KEY_INTENT",
+    "bridge-userinfo": "ID_BRIDGE_KEY_USERINFO",
+    "bridge-session": "ID_BRIDGE_KEY_SESSION",
+}
 # Whether a failing bridge call stops ZITADEL. The intent target: yes, a Telegram user can't be
 # created without its email anyway. preuserinfo runs for every token, the console's included:
 # a bridge that is down must only drop the telegram_id claim, never block sign-in.
-INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False}
+# bridge-session is called asynchronously after the event (restAsync): nothing to interrupt.
+INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False, "bridge-session": None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,10 +149,15 @@ def _interrupts(target: dict[str, Any]) -> bool:
 
 def _ensure_target(z: Zitadel, name: str, endpoint: str) -> tuple[str, str, str]:
     interrupt = INTERRUPT[name]
-    wanted = {"endpoint": endpoint, "timeout": "10s", "restCall": {"interruptOnError": interrupt}}
+    kind = {"restAsync": {}} if interrupt is None else {"restCall": {"interruptOnError": interrupt}}
+    wanted = {"endpoint": endpoint, "timeout": "10s", **kind}
     targets = z.call("POST", "/v2/actions/targets/search").get("targets", [])
     existing = next((t for t in targets if t["name"] == name), None)
-    if existing is not None and _interrupts(existing) != interrupt:
+    wrong_kind = existing is not None and (
+        ("restAsync" in existing) != (interrupt is None)
+        or (interrupt is not None and _interrupts(existing) != interrupt)
+    )
+    if wrong_kind:
         # ZITADEL v4.20.0 reads interruptOnError=false in an update as "not set": it answers 200 and
         # keeps true. Only a new target changes it, with a new signing key (written to prod.env).
         z.call("DELETE", f"/v2/actions/targets/{existing['id']}")
