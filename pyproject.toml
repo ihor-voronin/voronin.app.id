@@ -12,6 +12,8 @@ dependencies = [
     "uvicorn>=0.30",
     "httpx>=0.28",
     "pyjwt[crypto]>=2.10",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.20",
     "psycopg[binary]>=3.2",
 ]
 
@@ -34,7 +36,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"id_bridge" = ["*.sql", "*.html"]
+"id_bridge" = ["*.sql", "*.html", "templates/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

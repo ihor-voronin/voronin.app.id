@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{ title or "Акаунт" }} · voronin.app</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5d6675;
+          --line: #e2e5ea; --accent: #2b62d9; --danger: #b3261e; --ok: #1f7a43; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1116; --card: #161b23; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a313c;
+            --accent: #7aa2ff; --danger: #ff8a80; --ok: #7ad19b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  header .brand { font-weight: 600; color: var(--muted); }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .notice { border-color: var(--ok); color: var(--ok); }
+  .warn { border-color: var(--danger); }
+  ul.methods { list-style: none; margin: 0; padding: 0; }
+  ul.methods li { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+                  padding: 10px 0; border-top: 1px solid var(--line); }
+  ul.methods li:first-child { border-top: 0; }
+  .method b { display: block; }
+  form { margin: 0; display: inline; }
+  button, .button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer; text-decoration: none;
+                    display: inline-block; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); border-color: var(--danger); }
+  button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
+  .badge { font-size: .8rem; border-radius: 999px; padding: 2px 8px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.stays { color: var(--ok); border-color: var(--ok); }
+  .badge.goes { color: var(--danger); border-color: var(--danger); }
+</style>
+</head>
+<body>
+<main>
+  <header><span class="brand">id.voronin.app</span>{% block header %}{% endblock %}</header>
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

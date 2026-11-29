@@ -73,6 +73,13 @@ services:
       # and the RSA key it re-signs Telegram's id_tokens with (base64 PEM, prod.env).
       ID_TELEGRAM_CLIENT_ID: ${ID_TELEGRAM_CLIENT_ID:?}
       ID_BRIDGE_TELEGRAM_KEY: ${ID_BRIDGE_TELEGRAM_KEY:?}
+      # Which IdP is which provider (kind=IdP id): sign-up patching and the account page.
+      ID_IDPS: ${ID_IDPS:?}
+      # The account page (docs/accounts.md): its OIDC client, the service user's PAT
+      # (ORG_USER_MANAGER) and the key that signs its cookies. All written by id-configure.
+      ID_ACCOUNT_CLIENT_ID: ${ID_ACCOUNT_CLIENT_ID:?}
+      ID_ACCOUNT_PAT: ${ID_ACCOUNT_PAT:?}
+      ID_ACCOUNT_COOKIE_KEY: ${ID_ACCOUNT_COOKIE_KEY:?}
     mem_limit: 128m
     logging: *logging
     networks: [edge]

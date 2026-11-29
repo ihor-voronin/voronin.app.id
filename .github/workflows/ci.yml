@@ -42,6 +42,7 @@ jobs:
         run: |
           mkdir -p /tmp/deploy && cp deploy/compose.yml deploy/site.caddy /tmp/deploy/ && touch /tmp/deploy/database.env
           ZITADEL_MASTERKEY=x ID_LOGIN_COOKIE_SECRET=y ID_TELEGRAM_CLIENT_ID=1 ID_BRIDGE_TELEGRAM_KEY=k \
+            ID_IDPS=telegram=1 ID_ACCOUNT_CLIENT_ID=1 ID_ACCOUNT_PAT=p ID_ACCOUNT_COOKIE_KEY=c \
             docker compose -f /tmp/deploy/compose.yml config -q
           docker run --rm -v /tmp/deploy/site.caddy:/etc/caddy/Caddyfile:ro caddy:2-alpine \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

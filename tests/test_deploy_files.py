@@ -61,6 +61,9 @@ def test_secrets_only_where_needed():
     assert bridge_env["ID_BRIDGE_TELEGRAM_KEY"] == "${ID_BRIDGE_TELEGRAM_KEY:?}"
     assert bridge_env["ID_TELEGRAM_CLIENT_ID"] == "${ID_TELEGRAM_CLIENT_ID:?}"
     assert "ID_BRIDGE_TELEGRAM_KEY" not in str(services["id-zitadel"]) + str(services["id-login"])
+    for name in ("ID_IDPS", "ID_ACCOUNT_CLIENT_ID", "ID_ACCOUNT_PAT", "ID_ACCOUNT_COOKIE_KEY"):
+        assert bridge_env[name] == f"${{{name}:?}}"
+        assert name not in str(services["id-zitadel"]) + str(services["id-login"])
 
 
 def test_prod_env_has_what_compose_requires():
@@ -103,3 +106,4 @@ def test_site_routes():
     assert 'X-Frame-Options "DENY"' in site
     assert "respond /debug/metrics 404" in site
     assert re.search(r"handle /privacy \{\s*reverse_proxy id-bridge:8000", site)
+    assert re.search(r"handle /account\* \{\s*reverse_proxy id-bridge:8000", site)

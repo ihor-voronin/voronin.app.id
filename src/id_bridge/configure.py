@@ -11,26 +11,36 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
   (id_bridge.telegram says why). Once a ZITADEL release can, set TELEGRAM_ISSUER to
   https://oauth.telegram.org and run this again; users stay linked (same `sub`);
 - IdP "Google": scopes openid email profile;
-- both on the default login policy; for both, linking, creation, auto-creation, auto-update on;
+- IdP "Discord" (generic OAuth, scopes identify email, id attribute `id`), only when
+  configure.env has ID_DISCORD_CLIENT_ID and ID_DISCORD_CLIENT_SECRET;
+- all of them on the default login policy; linking, creation, auto-creation, auto-update on;
 - Actions v2 targets bridge-intent and bridge-userinfo (https://id.voronin.app/bridge/...,
   10 s; only bridge-intent interrupts on error; a change of that flag recreates the target, as
   ZITADEL ignores `false` in an update) and their executions: the response of
-  UserService/RetrieveIdentityProviderIntent and the function preuserinfo.
+  UserService/RetrieveIdentityProviderIntent and the function preuserinfo;
+- the account page (docs/accounts.md): project "id.voronin.app" with the OIDC app "account"
+  (web, code + PKCE, no secret), and the machine user "id-account" with ORG_USER_MANAGER on the
+  org and a PAT.
 
-The targets' signing keys go straight into deploy/secrets/prod.env (git-crypt) as
-ID_BRIDGE_KEY_INTENT / ID_BRIDGE_KEY_USERINFO: commit and deploy after a change. Nothing secret is
-printed. Endpoints as checked against ZITADEL v4.20.0.
+What id-bridge needs goes straight into deploy/secrets/prod.env (git-crypt): the targets' signing
+keys ID_BRIDGE_KEY_INTENT / ID_BRIDGE_KEY_USERINFO, ID_IDPS (kind=IdP id), ID_ACCOUNT_CLIENT_ID,
+ID_ACCOUNT_PAT (made only when prod.env has none) and ID_ACCOUNT_COOKIE_KEY (generated once).
+Commit and deploy after a change. Nothing secret is printed. Endpoints as checked against
+ZITADEL v4.20.0.
 """
 
 from __future__ import annotations
 
 import argparse
+import secrets
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import httpx
+
+from id_bridge.providers import DISCORD, GOOGLE, TELEGRAM, Idps
 
 OPTIONS = {"isLinkingAllowed": True, "isCreationAllowed": True, "isAutoCreation": True, "isAutoUpdate": True}
 TARGETS = {
@@ -52,6 +62,8 @@ class Settings:
     telegram_client_secret: str
     google_client_id: str
     google_client_secret: str
+    discord_client_id: str = ""
+    discord_client_secret: str = ""
 
     @property
     def bridge_url(self) -> str:
@@ -74,7 +86,17 @@ class Settings:
         missing = [variable for variable in names.values() if not env.get(variable)]
         if missing:
             raise SystemExit(f"id-configure: missing {', '.join(missing)} (deploy/secrets/configure.env)")
-        return cls(**{field: env[variable] for field, variable in names.items()})
+        discord = (env.get("ID_DISCORD_CLIENT_ID", ""), env.get("ID_DISCORD_CLIENT_SECRET", ""))
+        if any(discord) and not all(discord):
+            raise SystemExit("id-configure: Discord needs both ID_DISCORD_CLIENT_ID and ID_DISCORD_CLIENT_SECRET")
+        values = {field: env[variable] for field, variable in names.items()}
+        return cls(**values, discord_client_id=discord[0], discord_client_secret=discord[1])
+
+
+class ApiError(RuntimeError):
+    def __init__(self, text: str, status: int) -> None:
+        super().__init__(text)
+        self.status = status
 
 
 class Zitadel:
@@ -91,7 +113,7 @@ class Zitadel:
                 message = response.json().get("message", "")
             except ValueError:
                 message = response.text[:200]
-            raise RuntimeError(f"{method} {path}: {response.status_code} {message}")
+            raise ApiError(f"{method} {path}: {response.status_code} {message}", response.status_code)
         return response.json() if response.content else {}
 
 
@@ -153,8 +175,12 @@ def write_keys(path: Path, keys: dict[str, str]) -> bool:
     return True
 
 
-def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bool = False) -> list[str]:
-    report: list[str] = []
+ACCOUNT_PROJECT = "id.voronin.app"
+ACCOUNT_APP = "account"
+ACCOUNT_USER = "id-account"
+
+
+def _idps(z: Zitadel, s: Settings, rotate: bool, report: list[str]) -> Idps:
     telegram = {
         "name": "Telegram",
         "issuer": s.telegram_issuer,
@@ -174,19 +200,41 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
         "scopes": ["openid", "email", "profile"],
         "providerOptions": OPTIONS,
     }
-    idp_ids = []
-    for kind, body, same in (("generic_oidc", telegram, telegram_same),
-                             ("google", google, [("google", "clientId"), ("google", "scopes")])):  # fmt: skip
-        idp_id, what = _ensure_idp(z, kind, body, same, rotate_idp_secrets)
-        idp_ids.append(idp_id)
+    wanted = [(TELEGRAM, "generic_oidc", telegram, telegram_same),
+              (GOOGLE, "google", google, [("google", "clientId"), ("google", "scopes")])]  # fmt: skip
+    if s.discord_client_id:
+        # Discord has no OIDC discovery: plain OAuth 2, the user from /users/@me, its id in `id`.
+        discord = {
+            "name": "Discord",
+            "clientId": s.discord_client_id,
+            "clientSecret": s.discord_client_secret,
+            "authorizationEndpoint": "https://discord.com/oauth2/authorize",
+            "tokenEndpoint": "https://discord.com/api/oauth2/token",
+            "userEndpoint": "https://discord.com/api/users/@me",
+            "scopes": ["identify", "email"],
+            "idAttribute": "id",
+            "usePkce": True,
+            "providerOptions": OPTIONS,
+        }
+        same = [("oauth", key) for key in ("clientId", "authorizationEndpoint", "tokenEndpoint", "userEndpoint",
+                                           "scopes", "idAttribute", "usePkce")]  # fmt: skip
+        wanted.append((DISCORD, "generic_oauth", discord, same))
+    else:
+        report.append("IdP Discord: not configured (no ID_DISCORD_CLIENT_ID in configure.env)")
+    by_id = {}
+    for provider, kind, body, same in wanted:
+        idp_id, what = _ensure_idp(z, kind, body, same, rotate)
+        by_id[idp_id] = provider
         report.append(f"IdP {body['name']}: {what}")
-
     linked = {item["idpId"] for item in z.call("POST", "/admin/v1/policies/login/idps/_search").get("result", [])}
-    for idp_id in idp_ids:
+    for idp_id in by_id:
         if idp_id not in linked:
             z.call("POST", "/admin/v1/policies/login/idps", {"idpId": idp_id})
             report.append(f"login policy: IdP {idp_id} added")
+    return Idps(by_id)
 
+
+def _targets(z: Zitadel, s: Settings, report: list[str]) -> dict[str, str]:
     executions = z.call("POST", "/v2/actions/executions/search").get("executions", [])
     keys = {}
     for name, condition in TARGETS.items():
@@ -197,8 +245,83 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
         if current is None or current.get("targets") != [target_id]:
             z.call("PUT", "/v2/actions/executions", {"condition": condition, "targets": [target_id]})
             report.append(f"execution for {name}: set")
+    return keys
+
+
+def _account_app(z: Zitadel, s: Settings, report: list[str]) -> str:
+    """The account page's OIDC client. Returns its client id."""
+    query = {"queries": [{"nameQuery": {"name": ACCOUNT_PROJECT, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+    project = next(iter(z.call("POST", "/management/v1/projects/_search", query).get("result", [])), None)
+    if project is None:
+        project_id = z.call("POST", "/management/v1/projects", {"name": ACCOUNT_PROJECT})["id"]
+        report.append(f"project {ACCOUNT_PROJECT}: created")
+    else:
+        project_id = project["id"]
+    base = s.zitadel_url.rstrip("/")
+    config = {
+        "redirectUris": [f"{base}/account/callback"],
+        "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
+        "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
+        "appType": "OIDC_APP_TYPE_WEB",
+        "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
+        "postLogoutRedirectUris": [f"{base}/account/signed-out"],
+        "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
+    }
+    apps = z.call("POST", f"/management/v1/projects/{project_id}/apps/_search").get("result", [])
+    app = next((a for a in apps if a.get("name") == ACCOUNT_APP), None)
+    if app is None:
+        created = z.call("POST", f"/management/v1/projects/{project_id}/apps/oidc", {"name": ACCOUNT_APP, **config})
+        report.append(f"app {ACCOUNT_APP}: created")
+        return created["clientId"]
+    current = app.get("oidcConfig") or {}
+    # ZITADEL leaves enum values that are the default (WEB, BEARER) out of its answers.
+    defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER"}
+    if any(current.get(key, defaults.get(key)) != value for key, value in config.items()):
+        z.call("PUT", f"/management/v1/projects/{project_id}/apps/{app['id']}/oidc_config", config)
+        report.append(f"app {ACCOUNT_APP}: updated")
+    else:
+        report.append(f"app {ACCOUNT_APP}: unchanged")
+    return current["clientId"]
+
+
+def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
+    """The service user of the account page. Returns a new PAT, or None when prod.env has one."""
+    query = {"queries": [{"userNameQuery": {"userName": ACCOUNT_USER, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+    user = next(iter(z.call("POST", "/v2/users", query).get("result", [])), None)
+    if user is None:
+        user_id = z.call("POST", "/management/v1/users/machine", {
+            "userName": ACCOUNT_USER, "name": ACCOUNT_USER, "accessTokenType": "ACCESS_TOKEN_TYPE_BEARER",
+            "description": "id-bridge: the account page (links, merges)",
+        })["userId"]  # fmt: skip
+        report.append(f"user {ACCOUNT_USER}: created")
+    else:
+        user_id = user["userId"]
+    members = z.call("POST", "/management/v1/orgs/me/members/_search",
+                     {"queries": [{"userIdQuery": {"userId": user_id}}]}).get("result", [])  # fmt: skip
+    roles = {role for member in members for role in member.get("roles", [])}
+    if not members:
+        z.call("POST", "/management/v1/orgs/me/members", {"userId": user_id, "roles": ["ORG_USER_MANAGER"]})
+        report.append(f"user {ACCOUNT_USER}: ORG_USER_MANAGER granted")
+    elif "ORG_USER_MANAGER" not in roles:
+        z.call("PUT", f"/management/v1/orgs/me/members/{user_id}", {"roles": sorted(roles | {"ORG_USER_MANAGER"})})
+        report.append(f"user {ACCOUNT_USER}: ORG_USER_MANAGER granted")
+    if have_pat:
+        return None
+    report.append(f"user {ACCOUNT_USER}: new PAT")
+    return z.call("POST", f"/management/v1/users/{user_id}/pats", {})["token"]
+
+
+def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bool = False) -> list[str]:
+    report: list[str] = []
+    current = read_env_file(prod_env) if prod_env.exists() else {}
+    keys = {"ID_IDPS": _idps(z, s, rotate_idp_secrets, report).format()}
+    keys |= _targets(z, s, report)
+    keys["ID_ACCOUNT_CLIENT_ID"] = _account_app(z, s, report)
+    pat = _account_user(z, bool(current.get("ID_ACCOUNT_PAT")), report)
+    keys["ID_ACCOUNT_PAT"] = pat or current["ID_ACCOUNT_PAT"]
+    keys["ID_ACCOUNT_COOKIE_KEY"] = current.get("ID_ACCOUNT_COOKIE_KEY") or secrets.token_urlsafe(32)
     if write_keys(prod_env, keys):
-        report.append(f"{prod_env}: bridge signing keys written; commit and deploy")
+        report.append(f"{prod_env}: id-bridge settings written; commit and deploy")
     return report
 
 

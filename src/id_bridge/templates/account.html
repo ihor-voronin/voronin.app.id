@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block header %}
+<form method="post" action="/account/logout">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="link" type="submit">Вийти</button>
+</form>
+{% endblock %}
+{% block content %}
+<h1>{{ user.name }}</h1>
+<p class="muted">Акаунт voronin.app від {{ user.created }}</p>
+
+{% if notice %}<div class="card notice">{{ notice }}</div>{% endif %}
+
+<section class="card">
+  <h2>Способи входу</h2>
+  <ul class="methods">
+    {% for m in user.methods %}
+    <li>
+      <span class="method"><b>{{ m.label }}</b>{% if m.name %}<span class="muted">{{ m.name }}</span>{% endif %}</span>
+      {% if m.idp_id %}
+        {% if m.can_unlink %}
+        <form method="post" action="/account/unlink">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="idp_id" value="{{ m.idp_id }}">
+          <input type="hidden" name="external_id" value="{{ m.external_id }}">
+          <button class="danger" type="submit">Відв'язати</button>
+        </form>
+        {% else %}
+        <span class="muted" title="Без нього в акаунт не буде як увійти">єдиний вхід</span>
+        {% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if can_link %}
+  <div class="actions">
+    {% for p in can_link %}
+    <form method="post" action="/account/link">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="kind" value="{{ p.kind }}">
+      <button class="primary" type="submit">Прив'язати {{ p.label }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<p class="muted">Прив'язаний спосіб входу веде в цей самий акаунт у всіх сервісах voronin.app. Якщо він уже
+належить іншому вашому акаунту, ви зможете об'єднати їх.</p>
+{% endblock %}
