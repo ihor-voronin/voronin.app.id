@@ -21,7 +21,7 @@ class FakeZitadel:
         self.executions: list[dict] = []
         self.writes: list[tuple[str, str]] = []
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911 - one branch per endpoint
+    def __call__(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911, PLR0912 - one branch per endpoint
         assert request.headers["authorization"] == "Bearer admin-pat-value"
         body = json.loads(request.content or b"{}")
         method, path = request.method, request.url.path
@@ -44,13 +44,23 @@ class FakeZitadel:
             self.policy_idps.append(body["idpId"])
             return httpx.Response(200, json={})
         if (method, path) == ("POST", "/v2/actions/targets/search"):
-            return httpx.Response(200, json={"targets": list(self.targets.values())})
+            # Like ZITADEL: `false` is left out of the answer.
+            shown = [{**t, "restCall": {k: v for k, v in t["restCall"].items() if v}} for t in self.targets.values()]
+            return httpx.Response(200, json={"targets": shown})
         if (method, path) == ("POST", "/v2/actions/targets"):
             target_id = next(self.ids)
-            self.targets[target_id] = {"id": target_id, "signingKey": f"key-{body['name']}", **body}
-            return httpx.Response(200, json={"id": target_id, "signingKey": f"key-{body['name']}"})
+            key = f"key-{body['name']}-{target_id}"
+            self.targets[target_id] = {"id": target_id, "signingKey": key, **body}
+            return httpx.Response(200, json={"id": target_id, "signingKey": key})
         if method == "POST" and path.startswith("/v2/actions/targets/"):
-            self.targets[path.rsplit("/", 1)[1]].update(body)
+            target = self.targets[path.rsplit("/", 1)[1]]
+            # Like ZITADEL v4.20.0: interruptOnError=false in an update is taken as "not set".
+            rest = {k: v for k, v in (body.pop("restCall", None) or {}).items() if v}
+            target.update(body)
+            target["restCall"].update(rest)
+            return httpx.Response(200, json={})
+        if method == "DELETE" and path.startswith("/v2/actions/targets/"):
+            del self.targets[path.rsplit("/", 1)[1]]
             return httpx.Response(200, json={})
         if (method, path) == ("POST", "/v2/actions/executions/search"):
             return httpx.Response(200, json={"executions": self.executions})
@@ -135,6 +145,26 @@ def test_telegram_moved_to_the_adapter_is_updated(fake, zitadel, tmp_path: Path)
     assert fake.idps[telegram["id"]]["config"]["oidc"]["issuer"] == "https://id.voronin.app/bridge/telegram"
 
 
+def test_interrupt_change_recreates_target_with_new_key(fake, zitadel, tmp_path: Path):
+    # What PR #2 met live: bridge-userinfo created with interruptOnError=true, an update to false ignored.
+    prod = tmp_path / "prod.env"
+    configure(zitadel, SETTINGS, prod)
+    old = next(t for t in fake.targets.values() if t["name"] == "bridge-userinfo")
+    old["restCall"]["interruptOnError"] = True
+    fake.writes.clear()
+    report = configure(zitadel, SETTINGS, prod)
+    new = next(t for t in fake.targets.values() if t["name"] == "bridge-userinfo")
+    assert new["id"] != old["id"]
+    assert new["restCall"] == {"interruptOnError": False}
+    assert "target bridge-userinfo: recreated (new signing key)" in report
+    execution = next(e for e in fake.executions if e["condition"] == {"function": {"name": "preuserinfo"}})
+    assert execution["targets"] == [new["id"]]
+    assert f"ID_BRIDGE_KEY_USERINFO={new['signingKey']}" in prod.read_text(encoding="utf-8").splitlines()
+    fake.writes.clear()
+    configure(zitadel, SETTINGS, prod)
+    assert fake.writes == []
+
+
 def test_second_run_writes_nothing(fake, zitadel, tmp_path: Path):
     configure(zitadel, SETTINGS, tmp_path / "prod.env")
     fake.writes.clear()
@@ -165,8 +195,8 @@ def test_keys_written_to_prod_env_and_kept_lines(fake, zitadel, tmp_path: Path):
     configure(zitadel, SETTINGS, prod)
     lines = prod.read_text(encoding="utf-8").splitlines()
     assert "ZITADEL_MASTERKEY=abc" in lines
-    assert "ID_BRIDGE_KEY_INTENT=key-bridge-intent" in lines
-    assert "ID_BRIDGE_KEY_USERINFO=key-bridge-userinfo" in lines
+    assert any(line.startswith("ID_BRIDGE_KEY_INTENT=key-bridge-intent-") for line in lines)
+    assert any(line.startswith("ID_BRIDGE_KEY_USERINFO=key-bridge-userinfo-") for line in lines)
     assert sum(line.startswith("ID_BRIDGE_KEY_INTENT=") for line in lines) == 1
 
 
@@ -175,6 +205,14 @@ def test_report_has_no_secrets(fake, zitadel, tmp_path: Path):
     assert report
     for secret in [*SECRETS, "key-bridge-intent", "key-bridge-userinfo"]:
         assert secret not in report
+
+
+def test_write_keys_keeps_line_order(tmp_path: Path):
+    prod = tmp_path / "prod.env"
+    prod.write_text("A=1\nID_BRIDGE_KEY_INTENT=a\nB=2\n", encoding="utf-8")
+    assert write_keys(prod, {"ID_BRIDGE_KEY_INTENT": "a"}) is False
+    assert write_keys(prod, {"ID_BRIDGE_KEY_INTENT": "b", "C": "3"}) is True
+    assert prod.read_text(encoding="utf-8") == "A=1\nID_BRIDGE_KEY_INTENT=b\nB=2\nC=3\n"
 
 
 def test_write_keys_reports_change(tmp_path: Path):

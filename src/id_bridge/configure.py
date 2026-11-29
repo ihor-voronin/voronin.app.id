@@ -13,7 +13,8 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
 - IdP "Google": scopes openid email profile;
 - both on the default login policy; for both, linking, creation, auto-creation, auto-update on;
 - Actions v2 targets bridge-intent and bridge-userinfo (https://id.voronin.app/bridge/...,
-  10 s; only bridge-intent interrupts on error) and their executions: the response of
+  10 s; only bridge-intent interrupts on error; a change of that flag recreates the target, as
+  ZITADEL ignores `false` in an update) and their executions: the response of
   UserService/RetrieveIdentityProviderIntent and the function preuserinfo.
 
 The targets' signing keys go straight into deploy/secrets/prod.env (git-crypt) as
@@ -109,23 +110,43 @@ def _ensure_idp(z: Zitadel, kind: str, body: dict[str, Any], same: dict[str, Any
     return existing["id"], "unchanged"
 
 
+def _interrupts(target: dict[str, Any]) -> bool:
+    # ZITADEL leaves `false` out of its answers: {"restCall": {}} means "don't interrupt".
+    return bool((target.get("restCall") or {}).get("interruptOnError", False))
+
+
 def _ensure_target(z: Zitadel, name: str, endpoint: str) -> tuple[str, str, str]:
-    wanted = {"endpoint": endpoint, "timeout": "10s", "restCall": {"interruptOnError": INTERRUPT[name]}}
+    interrupt = INTERRUPT[name]
+    wanted = {"endpoint": endpoint, "timeout": "10s", "restCall": {"interruptOnError": interrupt}}
     targets = z.call("POST", "/v2/actions/targets/search").get("targets", [])
     existing = next((t for t in targets if t["name"] == name), None)
+    if existing is not None and _interrupts(existing) != interrupt:
+        # ZITADEL v4.20.0 reads interruptOnError=false in an update as "not set": it answers 200 and
+        # keeps true. Only a new target changes it, with a new signing key (written to prod.env).
+        z.call("DELETE", f"/v2/actions/targets/{existing['id']}")
+        created = z.call("POST", "/v2/actions/targets", {"name": name, **wanted})
+        return created["id"], created["signingKey"], "recreated (new signing key)"
     if existing is None:
         created = z.call("POST", "/v2/actions/targets", {"name": name, **wanted})
         return created["id"], created["signingKey"], "created"
-    if any(existing.get(key) != value for key, value in wanted.items()):
+    if existing.get("endpoint") != endpoint or existing.get("timeout") != wanted["timeout"]:
         z.call("POST", f"/v2/actions/targets/{existing['id']}", wanted)
         return existing["id"], existing["signingKey"], "updated"
     return existing["id"], existing["signingKey"], "unchanged"
 
 
 def write_keys(path: Path, keys: dict[str, str]) -> bool:
+    """Set `keys` in an env file: in place where the name is already there, at the end otherwise."""
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    kept = [line for line in lines if line.split("=", 1)[0] not in keys]
-    new = kept + [f"{name}={value}" for name, value in keys.items()]
+    new, seen = [], set()
+    for line in lines:
+        name = line.split("=", 1)[0]
+        if name not in keys:
+            new.append(line)
+        elif name not in seen:
+            new.append(f"{name}={keys[name]}")
+            seen.add(name)
+    new += [f"{name}={value}" for name, value in keys.items() if name not in seen]
     if new == lines:
         return False
     path.write_text("\n".join(new) + "\n", encoding="utf-8", newline="\n")
