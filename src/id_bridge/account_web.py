@@ -222,10 +222,13 @@ def account(request: Request, ctx: Ctx, done: str = "") -> Response:
         raise
     if not user.active:
         return drop_session(message("Цей акаунт об'єднано з іншим або вимкнено. Увійдіть ще раз.", login=True))
-    linked = {item.idp_id for item in user.links}
-    can_link = [{"kind": p.kind, "label": p.label} for idp_id, p in ctx.idps.by_id.items() if idp_id not in linked]
-    return page("account.html", user=card(user, ctx.idps), can_link=can_link, notice=NOTICES.get(done, ""),
-                csrf=session["csrf"])  # fmt: skip
+    # Every provider of this instance: a linked one shows as linked (with whose it is), not as an offer.
+    names = {item.idp_id: item.username for item in user.links}
+    providers = [{"kind": p.kind, "label": p.label, "linked": idp_id in names, "name": names.get(idp_id, "")}
+                 for idp_id, p in ctx.idps.by_id.items()]  # fmt: skip
+    can_link = [p for p in providers if not p["linked"]]
+    return page("account.html", user=card(user, ctx.idps), providers=providers, can_link=can_link,
+                notice=NOTICES.get(done, ""), csrf=session["csrf"])  # fmt: skip
 
 
 @router.get("/account/login")
