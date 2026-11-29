@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
+from importlib.resources import files
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
@@ -433,6 +434,18 @@ def logout(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response
     if session is None or not post_allowed(request, session, csrf):
         return drop_session(redirect("/account/signed-out"))
     return drop_session(redirect(ctx.oidc.end_session_url()))
+
+
+ASSETS = {"telegram-logo.svg": "image/svg+xml"}
+
+
+@router.get("/account/assets/{name}")
+def asset(name: str) -> Response:
+    """Static files for pages ZITADEL draws (Login v2's CSP allows images from this origin only)."""
+    if name not in ASSETS:
+        return Response(status_code=404)
+    body = files("id_bridge").joinpath("static", name).read_bytes()
+    return Response(body, media_type=ASSETS[name], headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/account/signed-out")
