@@ -2,6 +2,7 @@
 
     POST /bridge/intent    response target of UserService/RetrieveIdentityProviderIntent
     POST /bridge/userinfo  function target `preuserinfo`
+    /bridge/telegram/...   an OIDC provider in front of Telegram (see id_bridge.telegram)
     GET  /privacy          the privacy policy (linked from Google's consent screen)
     GET  /healthz
 
@@ -20,15 +21,19 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from functools import cache
 from importlib.resources import files
 from string import Template
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Request
+import httpx
+from fastapi import Depends, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from id_bridge.intent import patch_intent
 from id_bridge.signature import SignatureError, verify
+from id_bridge.telegram import DEFAULT_ISSUER, Adapter, Signer, discovery
 from id_bridge.userinfo import append_claims
 
 log = logging.getLogger("id_bridge")
@@ -69,6 +74,47 @@ async def intent(request: Request) -> JSONResponse:
 @app.post("/bridge/userinfo")
 async def userinfo(request: Request) -> JSONResponse:
     return await _handle(request, "ID_BRIDGE_KEY_USERINFO", append_claims)
+
+
+@cache
+def telegram_adapter() -> Adapter | None:
+    """Built once from the environment; None (and every Telegram route answers 500) when unset."""
+    client_id = os.environ.get("ID_TELEGRAM_CLIENT_ID", "")
+    key = os.environ.get("ID_BRIDGE_TELEGRAM_KEY", "")
+    if not client_id or not key:
+        log.error("ID_TELEGRAM_CLIENT_ID or ID_BRIDGE_TELEGRAM_KEY is not set: Telegram sign-in is off")
+        return None
+    issuer = os.environ.get("ID_BRIDGE_TELEGRAM_ISSUER") or DEFAULT_ISSUER
+    http = httpx.Client(timeout=10, headers={"User-Agent": "id-bridge"})
+    return Adapter(http, Signer.from_env_value(key), client_id=client_id, issuer=issuer)
+
+
+TelegramAdapter = Annotated[Adapter | None, Depends(telegram_adapter)]
+NOT_CONFIGURED = JSONResponse({"error": "server_error", "error_description": "bridge not configured"}, 500)
+NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+
+
+@app.get("/bridge/telegram/.well-known/openid-configuration")
+def telegram_discovery(adapter: TelegramAdapter) -> JSONResponse:
+    if adapter is None:
+        return NOT_CONFIGURED
+    return JSONResponse(discovery(adapter.issuer), headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/bridge/telegram/jwks")
+def telegram_jwks(adapter: TelegramAdapter) -> JSONResponse:
+    if adapter is None:
+        return NOT_CONFIGURED
+    return JSONResponse(adapter.signer.jwks(), headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.post("/bridge/telegram/token")
+async def telegram_token(request: Request, adapter: TelegramAdapter) -> JSONResponse:
+    if adapter is None:
+        return NOT_CONFIGURED
+    body = await request.body()
+    status, answer = await run_in_threadpool(adapter.token, body, request.headers.get("authorization"))
+    return JSONResponse(answer, status_code=status, headers=NO_STORE)
 
 
 @app.get("/privacy", response_class=HTMLResponse)

@@ -41,7 +41,8 @@ jobs:
       - name: Deploy files parse
         run: |
           mkdir -p /tmp/deploy && cp deploy/compose.yml deploy/site.caddy /tmp/deploy/ && touch /tmp/deploy/database.env
-          ZITADEL_MASTERKEY=x ID_LOGIN_COOKIE_SECRET=y docker compose -f /tmp/deploy/compose.yml config -q
+          ZITADEL_MASTERKEY=x ID_LOGIN_COOKIE_SECRET=y ID_TELEGRAM_CLIENT_ID=1 ID_BRIDGE_TELEGRAM_KEY=k \
+            docker compose -f /tmp/deploy/compose.yml config -q
           docker run --rm -v /tmp/deploy/site.caddy:/etc/caddy/Caddyfile:ro caddy:2-alpine \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
