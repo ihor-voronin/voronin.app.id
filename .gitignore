@@ -4,3 +4,6 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 uv.lock.tmp
+# The owner's local copy of the git-crypt key (never committed, not even encrypted).
+deploy/secrets/local/
+local/
