@@ -4,7 +4,8 @@ target-version = "py312"
 
 [lint]
 select = ["RUF", "E", "W", "F", "PL", "C4", "Q", "SIM", "LOG", "G", "T20", "I", "UP", "B"]
-ignore = ["PLR2004"]
+# Ukrainian text in strings and docs: Cyrillic letters that look like Latin ones are intended.
+ignore = ["PLR2004", "RUF001", "RUF002", "RUF003"]
 
 [lint.per-file-ignores]
 "tests/**" = ["PLR0913", "PLC0415"]
