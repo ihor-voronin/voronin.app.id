@@ -26,13 +26,35 @@ class FakeZitadel:
         self.machines: dict[str, str] = {}  # id -> user name
         self.members: dict[str, list[str]] = {}
         self.pats = 0
+        self.label_active: dict = {"primaryColor": "#5469d4", "hideLoginNameSuffix": True}
+        self.label_preview: dict = dict(self.label_active)
+        self.uploads: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911, PLR0912 - one branch per endpoint
         assert request.headers["authorization"] == "Bearer admin-pat-value"
-        body = json.loads(request.content or b"{}")
         method, path = request.method, request.url.path
-        if (method != "POST" or not path.endswith(("_search", "/search"))) and (method, path) != ("POST", "/v2/users"):
+        if path.startswith("/assets/v1/instance/policy/label/"):
+            assert b'name="file"' in request.content
+            asset = path.removeprefix("/assets/v1/instance/policy/label/")
+            fields = {"logo": "logoUrl", "logo/dark": "logoUrlDark", "icon": "iconUrl", "icon/dark": "iconUrlDark"}
+            field = fields[asset]
+            self.label_preview[field] = f"https://id.voronin.app/assets/{asset}"
+            self.uploads.append(asset)
             self.writes.append((method, path))
+            return httpx.Response(200, json={})
+        body = json.loads(request.content or b"{}")
+        is_read = method == "GET" or (method == "POST" and path.endswith(("_search", "/search")))
+        if not is_read and (method, path) != ("POST", "/v2/users"):
+            self.writes.append((method, path))
+        if (method, path) == ("GET", "/admin/v1/policies/label"):
+            return httpx.Response(200, json={"policy": self.label_active})
+        if (method, path) == ("PUT", "/admin/v1/policies/label"):
+            assets = {k: v for k, v in self.label_preview.items() if k.endswith(("Url", "UrlDark"))}
+            self.label_preview = body | assets
+            return httpx.Response(200, json={})
+        if (method, path) == ("POST", "/admin/v1/policies/label/_activate"):
+            self.label_active = dict(self.label_preview)
+            return httpx.Response(200, json={})
         answer = self._account(method, path, body)
         if answer is not None:
             return answer
@@ -393,3 +415,34 @@ def test_session_target_created_async_and_replaced_if_it_was_a_call(fake, zitade
     assert new["id"] != old["id"] and new["restAsync"] == {}
     assert "target bridge-session: recreated (new signing key)" in report
     assert f"ID_BRIDGE_KEY_SESSION={new['signingKey']}" in prod.read_text(encoding="utf-8").splitlines()
+
+
+def test_branding_colours_assets_and_activation(fake, zitadel, tmp_path: Path):
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    active = fake.label_active
+    assert active["primaryColorDark"] == "#6ad7e5"
+    assert active["backgroundColorDark"] == "#0c111b"
+    assert active["disableWatermark"] is True
+    assert active["hideLoginNameSuffix"] is True  # kept: not ours
+    assert sorted(fake.uploads) == ["icon", "icon/dark", "logo", "logo/dark"]
+    assert all(active[f] for f in ("logoUrl", "logoUrlDark", "iconUrl", "iconUrlDark"))
+    assert "branding: activated" in report
+
+
+def test_branding_left_alone_when_already_set(fake, zitadel, tmp_path: Path):
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    fake.writes.clear()
+    fake.uploads.clear()
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert not [w for w in fake.writes if "label" in w[1]]
+    assert not any(line.startswith("branding") for line in report)
+
+
+def test_branding_colour_drift_is_put_back(fake, zitadel, tmp_path: Path):
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    fake.label_active["primaryColorDark"] = "#ff0000"
+    fake.uploads.clear()
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert fake.label_active["primaryColorDark"] == "#6ad7e5"
+    assert fake.uploads == []  # the logo and icon stay
+    assert "branding: colours of voronin.app «Сигнал»" in report
