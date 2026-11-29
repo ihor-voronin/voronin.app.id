@@ -73,8 +73,10 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
 4. **Google.** In Google Cloud, create an OAuth client (Web) with redirect URI
    `https://id.voronin.app/idps/callback`. Set the consent screen to "In production" and the
    scopes to `openid email profile`. Put the Client ID and Secret into `configure.env`.
-5. **Deploy.** Merge to main or press Deploy. The first `setup` creates the instance and writes
-   `/opt/id/state/admin.pat` and `login-client.pat`.
+5. **Deploy.** Set the repository variable `DEPLOY_ENABLED` to `true` (Settings → Secrets and
+   variables → Actions → Variables); until then deploy.yml does nothing. Then press Deploy or
+   push to main. The first `setup` creates the instance and writes `/opt/id/state/admin.pat`
+   and `login-client.pat`.
 6. **Configure.** Copy the admin PAT into `configure.env`
    (`ssh root@<server> cat /opt/id/state/admin.pat`). Run `uv run id-configure`, commit
    `prod.env` (it now has the bridge keys), and deploy again.
