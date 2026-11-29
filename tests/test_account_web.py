@@ -98,6 +98,7 @@ def test_login_round_trip(client, api):
     assert "a@gmail.com" in text(page)
     assert "Прив'язати Telegram" in text(page) and "Прив'язати Discord" in text(page)
     assert "Прив'язати Google" not in text(page)
+    assert "Додати спосіб входу" in text(page) and "Є ще один акаунт?" in text(page)
 
 
 def test_callback_with_wrong_state_refused(client):
@@ -296,3 +297,14 @@ def test_unknown_link_ignored(client, api):
     response = client.post("/account/unlink", data={"idp_id": other.idp_id, "external_id": other.external_id,
                                                     "csrf": csrf})  # fmt: skip
     assert response.headers["location"] == "/account"
+
+
+def test_everything_linked_still_explains_merging(client, api):
+    api.add("me", "2026-01-01", TG_A, GOOGLE_A, Link("dc", "803", "nelly"))
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert "Усі доступні способи входу вже прив'язані." in page
+    assert (
+        "Є ще один акаунт?" in page
+        and "Прив'язати" not in page.split("Є ще один акаунт?")[0].split("Додати спосіб входу")[1]
+    )
