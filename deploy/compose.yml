@@ -18,6 +18,7 @@ services:
   id-zitadel:
     image: ghcr.io/zitadel/zitadel:v4.20.0
     container_name: id-zitadel
+    user: "0" # /opt/id/zitadel.yaml is written mode 600 by root (vps-infra [files]); upstream compose runs it so too
     command: ["start", "--config", "/zitadel.yaml", "--masterkeyFromEnv"]
     env_file: [database.env] # ZITADEL_DATABASE_POSTGRES_DSN, the app role
     environment:

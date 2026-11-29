@@ -34,6 +34,13 @@ def test_compose_images_pinned():
     assert f"ARG ZITADEL_VERSION={VERSION}" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
 
+def test_containers_reading_platform_files_run_as_root():
+    # vps-infra writes /opt/id/<files> and /opt/id/state as root with mode 600/700.
+    services = compose()["services"]
+    assert services["id-zitadel"]["user"] == "0"  # ./zitadel.yaml
+    assert services["id-login"]["user"] == "0"  # ./state/login-client.pat
+
+
 def test_compose_networks():
     data = compose()
     assert data["networks"] == {"edge": {"external": True}, "pg": {"external": True}}
