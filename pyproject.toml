@@ -25,6 +25,8 @@ dev = [
     "pytest>=8",
     "ruff>=0.8",
     "pyyaml>=6",
+    # starlette.testclient: httpx2 (plain httpx is deprecated there).
+    "httpx2>=2.16",
 ]
 
 [tool.setuptools.packages.find]

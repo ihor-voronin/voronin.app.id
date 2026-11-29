@@ -1,0 +1,92 @@
+import hashlib
+import hmac
+import json
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from id_bridge.app import app
+
+INTENT_KEY = "intent-key"
+USERINFO_KEY = "userinfo-key"
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("ID_BRIDGE_KEY_INTENT", INTENT_KEY)
+    monkeypatch.setenv("ID_BRIDGE_KEY_USERINFO", USERINFO_KEY)
+    monkeypatch.delenv("ID_SERVICE_EMAIL_DOMAIN", raising=False)
+    return TestClient(app)
+
+
+def signed(body: dict, key: str) -> tuple[bytes, dict[str, str]]:
+    raw = json.dumps(body).encode()
+    t = int(time.time())
+    v1 = hmac.new(key.encode(), f"{t}.".encode() + raw, hashlib.sha256).hexdigest()
+    return raw, {"ZITADEL-Signature": f"t={t},v1={v1}", "Content-Type": "application/json"}
+
+
+INTENT_CALL = {
+    "fullMethod": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent",
+    "request": {"idpIntentId": "1"},
+    "response": {
+        "idpInformation": {"rawInformation": {"sub": "s", "id": 42, "name": "Bob"}},
+        "createUser": {"human": {"email": {"email": ""}, "profile": {}}},
+    },
+}
+
+
+def test_intent_signed_request_patched(client):
+    raw, headers = signed(INTENT_CALL, INTENT_KEY)
+    response = client.post("/bridge/intent", content=raw, headers=headers)
+    assert response.status_code == 200
+    human = response.json()["createUser"]["human"]
+    assert human["email"] == {"email": "tg42@users.id.voronin.app", "isVerified": True}
+
+
+def test_intent_email_domain_from_env(client, monkeypatch):
+    monkeypatch.setenv("ID_SERVICE_EMAIL_DOMAIN", "users.id.localhost")
+    raw, headers = signed(INTENT_CALL, INTENT_KEY)
+    human = client.post("/bridge/intent", content=raw, headers=headers).json()["createUser"]["human"]
+    assert human["email"]["email"] == "tg42@users.id.localhost"
+
+
+def test_intent_bad_signature_400(client):
+    raw, headers = signed(INTENT_CALL, "not-the-key")
+    response = client.post("/bridge/intent", content=raw, headers=headers)
+    assert response.status_code == 400
+    assert "createUser" not in response.text
+
+
+def test_intent_signed_with_userinfo_key_refused(client):
+    raw, headers = signed(INTENT_CALL, USERINFO_KEY)
+    assert client.post("/bridge/intent", content=raw, headers=headers).status_code == 400
+
+
+def test_bad_json_400(client):
+    t = int(time.time())
+    raw = b"not json"
+    v1 = hmac.new(INTENT_KEY.encode(), f"{t}.".encode() + raw, hashlib.sha256).hexdigest()
+    response = client.post("/bridge/intent", content=raw, headers={"ZITADEL-Signature": f"t={t},v1={v1}"})
+    assert response.status_code == 400
+
+
+def test_userinfo_signed_request(client):
+    body = {"function": "function/preuserinfo", "user_metadata": [{"key": "telegram_id", "value": "NDI="}]}
+    raw, headers = signed(body, USERINFO_KEY)
+    response = client.post("/bridge/userinfo", content=raw, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {"append_claims": [{"key": "telegram_id", "value": "42"}]}
+
+
+def test_missing_key_env_is_500_not_bypass(client, monkeypatch):
+    monkeypatch.delenv("ID_BRIDGE_KEY_INTENT")
+    raw, headers = signed(INTENT_CALL, "")
+    response = client.post("/bridge/intent", content=raw, headers=headers)
+    assert response.status_code == 500
+    assert "createUser" not in response.text
+
+
+def test_healthz(client):
+    assert client.get("/healthz").json() == {"ok": True}
