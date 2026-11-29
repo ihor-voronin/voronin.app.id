@@ -102,7 +102,7 @@ def test_first_run_creates_everything(fake, zitadel, tmp_path: Path):
     assert names == ["Google", "Telegram"]
     telegram = next(i for i in fake.idps.values() if i["name"] == "Telegram")["config"]["oidc"]
     assert telegram == {
-        "issuer": "https://oauth.telegram.org",
+        "issuer": "https://id.voronin.app/bridge/telegram",
         "clientId": "7000000001",
         "scopes": ["openid", "profile"],
         "isIdTokenMapping": True,
@@ -122,6 +122,17 @@ def test_first_run_creates_everything(fake, zitadel, tmp_path: Path):
         json.dumps({"function": {"name": "preuserinfo"}}, sort_keys=True),
         json.dumps({"response": {"method": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent"}}),
     ]
+
+
+def test_telegram_moved_to_the_adapter_is_updated(fake, zitadel, tmp_path: Path):
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    telegram = next(i for i in fake.idps.values() if i["name"] == "Telegram")
+    telegram["config"]["oidc"]["issuer"] = "https://oauth.telegram.org"
+    fake.writes.clear()
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert fake.writes == [("PUT", f"/admin/v1/idps/generic_oidc/{telegram['id']}")]
+    assert "IdP Telegram: updated" in report
+    assert fake.idps[telegram["id"]]["config"]["oidc"]["issuer"] == "https://id.voronin.app/bridge/telegram"
 
 
 def test_second_run_writes_nothing(fake, zitadel, tmp_path: Path):

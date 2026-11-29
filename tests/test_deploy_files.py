@@ -57,6 +57,21 @@ def test_secrets_only_where_needed():
     assert "ZITADEL_MASTERKEY" not in str(services["id-login"]) + str(services["id-bridge"])
     assert "database.env" not in str(services["id-login"]) + str(services["id-bridge"])
     assert services["id-login"]["volumes"] == ["./state:/state:ro"]
+    bridge_env = services["id-bridge"]["environment"]
+    assert bridge_env["ID_BRIDGE_TELEGRAM_KEY"] == "${ID_BRIDGE_TELEGRAM_KEY:?}"
+    assert bridge_env["ID_TELEGRAM_CLIENT_ID"] == "${ID_TELEGRAM_CLIENT_ID:?}"
+    assert "ID_BRIDGE_TELEGRAM_KEY" not in str(services["id-zitadel"]) + str(services["id-login"])
+
+
+def test_prod_env_has_what_compose_requires():
+    # compose refuses to start without the `:?` variables; prod.env is the .env it reads.
+    prod = DEPLOY / "secrets" / "prod.env"
+    raw = prod.read_bytes()
+    if b"GITCRYPT" in raw[:16]:
+        return  # encrypted checkout (no key): CI checks the encryption itself
+    names = {line.split("=", 1)[0] for line in raw.decode().splitlines() if "=" in line and not line.startswith("#")}
+    required = set(re.findall(r"\$\{(\w+):\?\}", (DEPLOY / "compose.yml").read_text(encoding="utf-8")))
+    assert required <= names
 
 
 def test_project_file():
