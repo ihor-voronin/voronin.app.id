@@ -54,7 +54,13 @@ def stack():
             "-v", f"{FIXTURES / 'postgresql.conf'}:/etc/postgresql/postgresql.conf:ro",
             "postgres:18.7-alpine", "postgres", "-c", "config_file=/etc/postgresql/postgresql.conf",
         )  # fmt: skip
-        assert wait(lambda: docker("exec", pg, "pg_isready", "-U", "postgres", check=False).returncode == 0, 60)
+
+        # Over TCP: the image's entrypoint first runs a temporary server on the socket only, then
+        # restarts it; a socket check can catch the temporary one and the restart kills psql.
+        def pg_ready() -> bool:
+            return docker("exec", pg, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", check=False).returncode == 0
+
+        assert wait(pg_ready, 60)
         docker(
             "exec", "-i", pg, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-v", "project=id",
             "-v", f"owner_password={passwords['owner']}", "-v", f"app_password={passwords['app']}", "-f", "-",
