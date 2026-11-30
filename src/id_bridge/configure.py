@@ -26,6 +26,8 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
   "account" (the account page, docs/accounts.md) and "dnd-web" (dnd.voronin.app, with
   back-channel logout); every client id is in the report;
 - the machine user "id-account" with ORG_USER_MANAGER on the org and a PAT;
+- the instance admins: every user id in configure.env ID_ADMINS is an instance member with
+  IAM_OWNER (the console, the account page's admin parts); nobody is ever removed here;
 - the instance branding (label policy) in the colours of the voronin.app brand «Сигнал», dark
   in both of ZITADEL's variants (BRANDING; values from ihor-voronin/voronin.app.brand tokens/tokens.json), the ZITADEL
   watermark off, activated; the logo and the icon (deploy/branding/) uploaded when the active
@@ -502,6 +504,19 @@ def _write_secret(path: Path, client: ClientApp, client_id: str, secret: str, re
     report.append(f"app {client.app}: client id and secret written to {path}; commit there")
 
 
+def _instance_admins(z: Zitadel, users: str, report: list[str]) -> None:
+    """Every user id in `users` (configure.env ID_ADMINS) an instance member with IAM_OWNER."""
+    members = {m["userId"]: m.get("roles", []) for m in z.call("POST", "/admin/v1/members/_search").get("result", [])}
+    for user_id in (u.strip() for u in users.split(",") if u.strip()):
+        if user_id not in members:
+            z.call("POST", "/admin/v1/members", {"userId": user_id, "roles": ["IAM_OWNER"]})
+        elif "IAM_OWNER" not in members[user_id]:
+            z.call("PUT", f"/admin/v1/members/{user_id}", {"roles": sorted({*members[user_id], "IAM_OWNER"})})
+        else:
+            continue
+        report.append(f"instance admin: {user_id} (IAM_OWNER)")
+
+
 def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
     """The service user of the account page. Returns a new PAT, or None when prod.env has one."""
     query = {"queries": [{"userNameQuery": {"userName": ACCOUNT_USER, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
@@ -566,6 +581,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     current = read_env_file(prod_env) if prod_env.exists() else {}
     keys = {"ID_IDPS": _idps(z, s, rotate_idp_secrets, report).format()}
     _login_policy(z, report)
+    _instance_admins(z, s.env.get("ID_ADMINS", ""), report)
     keys |= _targets(z, s, report)
     services = {}
     for client in clients(s.zitadel_url.rstrip("/")):

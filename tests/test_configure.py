@@ -25,6 +25,7 @@ class FakeZitadel:
         self.project_flags: dict[str, dict] = {}
         self.project_roles: dict[str, list[str]] = {}
         self.user_grants: dict[tuple[str, str], dict] = {}  # (user, project) -> {"id", "roleKeys"}
+        self.iam_members: dict[str, list[str]] = {"owner-1": ["IAM_OWNER"], "viewer-3": ["IAM_OWNER_VIEWER"]}
         self.apps: dict[str, dict] = {}  # app id -> {"name", "project", "oidcConfig"}
         self.machines: dict[str, str] = {}  # id -> user name
         self.members: dict[str, list[str]] = {}
@@ -137,6 +138,16 @@ class FakeZitadel:
             return httpx.Response(200, json={"project": {"id": parts[4], "name": self.projects[parts[4]], **flags}})
         if method == "PUT" and path.startswith("/management/v1/projects/") and len(parts) == 5:
             self.project_flags[parts[4]] = body
+            return httpx.Response(200, json={})
+        if (method, path) == ("POST", "/admin/v1/members/_search"):
+            return httpx.Response(
+                200, json={"result": [{"userId": u, "roles": r} for u, r in self.iam_members.items()]}
+            )
+        if (method, path) == ("POST", "/admin/v1/members"):
+            self.iam_members[body["userId"]] = body["roles"]
+            return httpx.Response(200, json={})
+        if method == "PUT" and path.startswith("/admin/v1/members/"):
+            self.iam_members[parts[4]] = body["roles"]
             return httpx.Response(200, json={})
         if method == "POST" and path.endswith("/oidc_config/_generate_client_secret"):
             return httpx.Response(200, json={"clientSecret": f"new-secret-{parts[6]}"})
@@ -602,3 +613,15 @@ def test_grafana_skipped_without_the_stats_checkout(fake, zitadel, tmp_path: Pat
     report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
     assert not any(a["name"] == "grafana" for a in fake.apps.values())
     assert any("app grafana: skipped" in line for line in report)
+
+
+def test_instance_admins_from_configure_env(fake, zitadel, tmp_path: Path):
+    settings = dataclasses.replace(SETTINGS, env={"ID_ADMINS": "owner-1, ihor-2,viewer-3"})
+    report = configure(zitadel, settings, tmp_path / "prod.env")
+    assert fake.iam_members["ihor-2"] == ["IAM_OWNER"]
+    assert fake.iam_members["viewer-3"] == ["IAM_OWNER", "IAM_OWNER_VIEWER"]
+    assert fake.iam_members["owner-1"] == ["IAM_OWNER"]
+    assert "instance admin: ihor-2 (IAM_OWNER)" in report and "instance admin: owner-1 (IAM_OWNER)" not in report
+    fake.writes.clear()
+    configure(zitadel, settings, tmp_path / "prod.env")
+    assert not any(path.startswith("/admin/v1/members") for _, path in fake.writes)
