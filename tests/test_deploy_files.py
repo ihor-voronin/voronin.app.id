@@ -165,3 +165,16 @@ def test_nothing_indexed_and_a_link_preview():
     assert 'X-Robots-Tag "noindex, nofollow"' in site
     assert re.search(r'handle /robots\.txt \{.*?respond "User-agent: \*\nDisallow: /\n" 200', site, re.DOTALL)
     assert re.search(r"handle /og\.png \{\s*rewrite \* /account/assets/og\.png\s*reverse_proxy id-bridge:8000", site)
+
+
+def test_every_served_asset_ships_in_the_package():
+    """The image installs the package: a static file outside package-data is missing there (and a
+    page that links it fails), though it is found in a checkout."""
+    from fnmatch import fnmatch
+
+    from id_bridge.account_web import ASSETS
+
+    patterns = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]
+    shipped = patterns["id_bridge"]
+    for name in ASSETS:
+        assert any(fnmatch(f"static/{name}", pattern) for pattern in shipped), name
