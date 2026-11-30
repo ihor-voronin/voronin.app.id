@@ -189,7 +189,13 @@ def test_every_variable_the_bridge_reads_reaches_its_container():
     source = "".join(p.read_text(encoding="utf-8") for p in files)
     read = set(re.findall(r'os\.environ(?:\.get)?\(\s*"(ID_[A-Z_]+)"', source))
     # These have defaults in the code.
-    optional = {"ID_PUBLIC_URL", "ID_PRIVACY_CONTACT", "ID_BRIDGE_TELEGRAM_ISSUER", "ID_SERVICE_EMAIL_DOMAIN"}
+    optional = {
+        "ID_PUBLIC_URL",
+        "ID_PRIVACY_CONTACT",
+        "ID_BRIDGE_TELEGRAM_ISSUER",
+        "ID_SERVICE_EMAIL_DOMAIN",
+        "ID_RELEASE",
+    }  # the release of an error report: the deploy gives none yet
     missing = sorted(read - set(compose()["services"]["id-bridge"]["environment"]) - optional)
     assert missing == [], missing
 

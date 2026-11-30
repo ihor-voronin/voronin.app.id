@@ -16,6 +16,7 @@ dependencies = [
     "python-multipart>=0.0.20",
     "psycopg[binary]>=3.2",
     "tzdata>=2024.1",
+    "sentry-sdk>=2.20,<3",
 ]
 
 [project.scripts]
