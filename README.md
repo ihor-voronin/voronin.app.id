@@ -71,6 +71,10 @@ A new site (lol, homebrew, media) is one more `ClientApp` row. What a client get
 `sub`, `sid`, the profile claims, `telegram_id` (absent without Telegram), `discord_id`, and
 `merged_subs` (docs/accounts.md). Stage 2 plan: docs/superpowers/plans/2026-11-29-stage-2-dnd.md.
 
+Signing out: a client sends its id_token as `id_token_hint` to `/oidc/v1/end_session` (with
+`client_id` and `post_logout_redirect_uri`). ZITADEL then ends that session (`sid`) and comes
+straight back; without the hint Login v2 shows a page to pick which session to end.
+
 ## Names (voronin.app convention)
 
 Repo `voronin.app.id`, domain `id.voronin.app`, slug `id` (database `id`, roles `id`/`id_app`,
