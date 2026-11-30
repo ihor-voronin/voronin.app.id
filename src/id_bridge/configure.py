@@ -58,7 +58,9 @@ from id_bridge import services as svc
 from id_bridge.providers import DISCORD, GOOGLE, TELEGRAM, Idps
 from id_bridge.services import format_map
 
-OPTIONS = {"isLinkingAllowed": True, "isCreationAllowed": True, "isAutoCreation": True, "isAutoUpdate": True}
+# isAutoUpdate off: a name the person set on /account stays; Telegram or Google don't write it back on
+# every sign-in (the profile is filled once, when the account is made).
+OPTIONS = {"isLinkingAllowed": True, "isCreationAllowed": True, "isAutoCreation": True, "isAutoUpdate": False}
 TARGETS = {
     "bridge-intent": {"response": {"method": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent"}},
     "bridge-userinfo": {"function": {"name": "preuserinfo"}},

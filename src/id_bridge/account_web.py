@@ -53,6 +53,7 @@ NOTICES = {
     "unlinked": ("ok", "Спосіб входу відв'язано", "Ним більше не можна увійти в цей акаунт."),
     "merged": ("ok", "Акаунти об'єднано", "Усі способи входу тепер ведуть у цей акаунт."),
     "password": ("ok", "Пароль змінено", "Наступного разу входьте з новим паролем."),
+    "name": ("ok", "Ім'я змінено", "Сервіси побачать його, коли ви наступного разу в них увійдете."),
 }
 PASSWORD, PASSKEY = "AUTHENTICATION_METHOD_TYPE_PASSWORD", "AUTHENTICATION_METHOD_TYPE_PASSKEY"
 METHOD_LABELS = {PASSWORD: "Пароль", PASSKEY: "Ключ доступу"}
@@ -395,17 +396,55 @@ def account(request: Request, ctx: Ctx, done: str = "") -> Response:
     return account_page(ctx, session, user, notice={"tone": tone, "title": title, "text": text} if title else None)
 
 
+NAME_MAX = 80
+
+
+def full_name(given: str, family: str) -> str:
+    return " ".join(part for part in (given.strip(), family.strip()) if part and part != "-")
+
+
 def account_page(ctx: Context, session: dict[str, Any], user: User, *,  # noqa: PLR0913
                  notice: dict[str, str] | None = None,
-                 password_errors: dict[str, str] | None = None, status: int = 200) -> HTMLResponse:  # fmt: skip
+                 password_errors: dict[str, str] | None = None, name_errors: dict[str, str] | None = None,
+                 names: dict[str, str] | None = None, status: int = 200) -> HTMLResponse:  # fmt: skip
     # Every provider of this instance: a linked one shows as linked (with whose it is), not as an offer.
     rows = method_rows(user, ctx.idps)
     secure = security(user)
-    return page("account.html", status=status, user=card(user, ctx.idps), rows=rows,
+    names = names or {"given": user.given_name, "family": "" if user.family_name == "-" else user.family_name}
+    return page("account.html", status=status, user=card(user, ctx.idps), rows=rows, names=names,
+                name_errors=name_errors or {},
                 can_link=any(not r["linked"] for r in rows), security=secure,
                 rules=rules_hint(ctx.api.password_rules()) if secure else "", password_errors=password_errors or {},
                 services=service_rows(user, ctx.api.roles(user.id)), admin=is_admin(user), console=f"{CONSOLE}/",
                 notice=notice, csrf=session["csrf"])  # fmt: skip
+
+
+@router.post("/account/name")
+def change_name(request: Request, ctx: Ctx, csrf: Annotated[str, Form()], given: Annotated[str, Form()] = "",
+                family: Annotated[str, Form()] = "") -> Response:  # fmt: skip
+    """The name the services see: given_name, family_name and name in the tokens."""
+    if ctx is None:
+        return not_configured()
+    session = read_session(request, ctx)
+    if session is None:
+        return to_login()
+    if not post_allowed(request, session, csrf):
+        return message("Запит відхилено", "Оновіть сторінку й спробуйте ще раз.", status=403, back=True)
+    user = ctx.api.user(session["sub"])
+    given, family = " ".join(given.split()), " ".join(family.split())
+    errors = {}
+    if not given:
+        errors["given"] = "Напишіть ім'я: так вас бачитимуть у сервісах."
+    elif len(given) > NAME_MAX:
+        errors["given"] = f"Не довше за {NAME_MAX} символів."
+    if len(family) > NAME_MAX:
+        errors["family"] = f"Не довше за {NAME_MAX} символів."
+    if errors:
+        typed = {"given": given, "family": family}
+        return account_page(ctx, session, user, name_errors=errors, names=typed, status=400)
+    ctx.api.set_name(user.id, given, family, full_name(given, family))
+    log.info("account %s: name changed", user.id)
+    return redirect("/account?done=name#profile")
 
 
 @router.post("/account/password")

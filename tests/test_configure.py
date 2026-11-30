@@ -646,3 +646,8 @@ def test_home_client_public_with_the_family_role(fake, zitadel, tmp_path: Path):
     assert fake.project_roles[project] == ["family"]
     assert fake.user_grants[("mom-4", project)]["roleKeys"] == ["family"]
     assert f"home={config['clientId']}" in (tmp_path / "prod.env").read_text(encoding="utf-8")
+
+
+def test_idps_never_overwrite_the_profile(fake, zitadel, tmp_path: Path):
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert all(idp["config"]["options"]["isAutoUpdate"] is False for idp in fake.idps.values())

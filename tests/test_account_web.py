@@ -35,6 +35,10 @@ class WebApi(FakeApi):
     def password_rules(self) -> dict:
         return dict(self.rules)
 
+    def set_name(self, user_id: str, given: str, family: str, display: str) -> None:
+        user = self.users[user_id]
+        user.given_name, user.family_name, user.display_name = given, family or "-", display
+
     def set_password(self, user_id: str, current: str, new: str) -> None:
         if self.passwords.get(user_id) != current:
             raise ZitadelError("POST", "/password", 400, "Password is invalid (COMMAND-3M0fs)")
@@ -584,3 +588,28 @@ class FixedNow(datetime):
     @classmethod
     def now(cls, tz=None):
         return datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+
+
+def test_change_the_name_services_see(client, api):
+    user = api.add("me", "2026-01-01", TG_A)
+    user.given_name, user.family_name = "alice_tg", "-"
+    csrf = sign_in(client)
+    page = text(client.get("/account"))
+    assert 'id="profile"' in page and 'value="alice_tg"' in page and 'name="family" value=""' in page
+    assert page.index('href="#profile"') < page.index('href="#services"')
+    response = client.post("/account/name", data={"csrf": csrf, "given": "  Аліса  ", "family": "Коваль"})
+    assert response.headers["location"] == "/account?done=name#profile"
+    assert (user.given_name, user.family_name, user.display_name) == ("Аліса", "Коваль", "Аліса Коваль")
+    client.post("/account/name", data={"csrf": csrf, "given": "Аліса", "family": ""})
+    assert (user.family_name, user.display_name) == ("-", "Аліса")
+
+
+def test_change_name_needs_a_given_name_and_csrf(client, api):
+    user = api.add("me", "2026-01-01", TG_A)
+    user.given_name = "alice_tg"
+    csrf = sign_in(client)
+    empty = client.post("/account/name", data={"csrf": csrf, "given": "   ", "family": "X"})
+    assert empty.status_code == 400 and 'id="name-given-err"' in text(empty) and user.given_name == "alice_tg"
+    assert client.post("/account/name", data={"csrf": "forged", "given": "Bob"}).status_code == 403
+    long = client.post("/account/name", data={"csrf": csrf, "given": "A" * 81})
+    assert long.status_code == 400 and "Не довше за 80 символів." in text(long)
