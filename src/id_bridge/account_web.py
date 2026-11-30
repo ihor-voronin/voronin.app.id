@@ -33,7 +33,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from id_bridge import accounts, signed
+from id_bridge import accounts, services, signed
 from id_bridge.accounts import LinkDecision, MergeRefused
 from id_bridge.providers import Idps
 from id_bridge.zitadel_api import Link, User, Zitadel, ZitadelError
@@ -70,15 +70,6 @@ ADMIN_ROLE_LABELS = {
     "ORG_OWNER": "Власник організації",
     "ORG_USER_MANAGER": "Керування користувачами",
     "PROJECT_OWNER": "Власник проєкту",
-}
-# The services of voronin.app (voronin.app.brand tokens/projects.json): ZITADEL project name (the
-# host) -> slug (its favicon, static/project-<slug>.svg) and name.
-PROJECTS = {
-    "id.voronin.app": ("id", "Вхід"),
-    "dnd.voronin.app": ("dnd", "Лист персонажа"),
-    "homebrew.voronin.app": ("homebrew", "Homebrew"),
-    "lol.voronin.app": ("lol", "Арена"),
-    "media.voronin.app": ("media", "Сховище"),
 }
 # Role keys the services use, in people's words; a key not here shows as the key itself.
 ROLE_LABELS = {"admin": "Адміністратор", "gm": "Майстер", "player": "Гравець", "owner": "Власник"}
@@ -306,24 +297,40 @@ def security(user: User) -> dict[str, Any] | None:
     }
 
 
-def _service(project: str) -> dict[str, str]:
-    slug, name = PROJECTS.get(project, ("", project))
-    return {"title": name, "host": project if slug else "", "icon": f"project-{slug}.svg" if slug else ""}
+def _tags(roles: list[str]) -> list[dict[str, Any]]:
+    return [{"label": ROLE_LABELS[k], "tone": "accent" if k in ACCENT_ROLES else ""} if k in ROLE_LABELS
+            else {"label": k, "tone": "quiet", "key": True} for k in roles]  # fmt: skip
 
 
-def role_rows(user: User, grants: list[tuple[str, list[str]]]) -> list[dict[str, Any]]:
-    """Read only: a row per service with the person's roles as tags, then (admins) id.voronin.app
-    with the administrative roles. A role key without a label shows as the key, quiet and mono."""
+def service_rows(user: User, grants: list[tuple[str, list[str]]], now: datetime | None = None) -> list[dict[str, Any]]:
+    """«Сервіси»: every voronin.app service the person signed in to (newest sign-in first), with
+    their roles there, then services where they have a role but never signed in, then
+    id.voronin.app itself, only for an admin. Names, hosts and icons: the brand's projects.json."""
+    today = services.today_in_kyiv(now)
+    roles = {project: keys for project, keys in grants if keys and project != CONSOLE_PROJECT}
     rows = []
-    for project, roles in grants:
-        if not roles or project == CONSOLE_PROJECT:
+    for slug, (first, last) in sorted(services.seen(user.metadata).items(), key=lambda item: item[1][1],
+                                      reverse=True):  # fmt: skip
+        project = services.projects().get(slug)
+        if project is None or slug == "id":
             continue
-        tags = [{"label": ROLE_LABELS[k], "tone": "accent" if k in ACCENT_ROLES else ""} if k in ROLE_LABELS
-                else {"label": k, "tone": "quiet", "key": True} for k in roles]  # fmt: skip
-        rows.append(_service(project) | {"tags": tags})
+        text = f"Востаннє {services.human_day(last, today)}"
+        if services.human_day(first, today) != services.human_day(last, today):
+            text += f", вперше {services.human_day(first, today)}"
+        rows.append({"title": project.name, "host": project.host, "icon": project.icon, "url": project.url,
+                     "text": text, "tags": _tags(roles.pop(project.host, []))})  # fmt: skip
+    for host, keys in sorted(roles.items()):
+        project = services.project_by_host(host)
+        if project and project.slug != "id":
+            rows.append({"title": project.name, "host": host, "icon": project.icon, "url": project.url, "text": "",
+                         "tags": _tags(keys)})  # fmt: skip
+        elif not project:
+            rows.append({"title": host, "host": "", "icon": "", "url": "", "text": "", "tags": _tags(keys)})
     admin = [{"label": ADMIN_ROLE_LABELS.get(role, role), "tone": "accent"} for role in user.admin_roles]
     if admin and not user.machine:
-        rows.append(_service("id.voronin.app") | {"tags": admin})
+        project = services.projects()["id"]
+        rows.append({"title": project.name, "host": project.host, "icon": project.icon, "url": "", "text": "",
+                     "tags": admin})  # fmt: skip
     return rows
 
 
@@ -396,7 +403,7 @@ def account_page(ctx: Context, session: dict[str, Any], user: User, *,  # noqa: 
     return page("account.html", status=status, user=card(user, ctx.idps), rows=rows,
                 can_link=any(not r["linked"] for r in rows), security=secure,
                 rules=rules_hint(ctx.api.password_rules()) if secure else "", password_errors=password_errors or {},
-                roles=role_rows(user, ctx.api.roles(user.id)), admin=is_admin(user), console=f"{CONSOLE}/",
+                services=service_rows(user, ctx.api.roles(user.id)), admin=is_admin(user), console=f"{CONSOLE}/",
                 notice=notice, csrf=session["csrf"])  # fmt: skip
 
 
@@ -682,7 +689,7 @@ ASSETS = {
     "og.png": "image/png",  # the link preview (voronin.app.brand assets/icons/og.png), also at /og.png
     "account.js": "text/javascript; charset=utf-8",
     # The services' favicons (voronin.app.brand assets/projects/<slug>/favicon-32.svg) for «Ролі».
-    **{f"project-{slug}.svg": "image/svg+xml" for slug, _ in PROJECTS.values()},
+    **{f"project-{slug}.svg": "image/svg+xml" for slug in ("id", "dnd", "homebrew", "lol", "media")},
     # JetBrains Mono (OFL, The JetBrains Mono Project Authors): eyebrows, addresses, role keys.
     **{
         f"jetbrains-mono-{subset}-{weight}-normal.woff2": "font/woff2"
