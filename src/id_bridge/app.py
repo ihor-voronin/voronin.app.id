@@ -29,9 +29,11 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from id_bridge import services
+from id_bridge import errors, services
 from id_bridge.account_web import account_context, message, render
 from id_bridge.account_web import router as account_router
 from id_bridge.intent import patch_intent
@@ -85,6 +87,21 @@ def _patch(payload: dict[str, Any]) -> dict[str, Any]:
     idp_id = str((response.get("idpInformation") or {}).get("idpId", ""))
     domain = os.environ.get("ID_SERVICE_EMAIL_DOMAIN") or DEFAULT_EMAIL_DOMAIN
     return patch_intent(response, email_domain=domain, provider=idps().provider(idp_id))
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_error(request: Request, exc: StarletteHTTPException) -> Response:
+    return errors.http_error(request, exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def _bad_request(request: Request, exc: RequestValidationError) -> Response:
+    return errors.http_error(request, 422 if errors.is_api(request) else 400)
+
+
+@app.exception_handler(Exception)
+async def _server_error(request: Request, exc: Exception) -> Response:
+    return errors.server_error(request, exc)
 
 
 @app.post("/bridge/intent")
