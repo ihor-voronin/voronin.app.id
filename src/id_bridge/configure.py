@@ -560,6 +560,41 @@ def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
     return z.call("POST", f"/management/v1/users/{user_id}/pats", {})["token"]
 
 
+# Login v2's texts on the sign-in page, as the brand's LoginCard has them (voronin.app.brand
+# docs/components/LoginCard.md). Only these keys are ours; the rest stay Login v2's own.
+LOGIN_TEXTS = {
+    "uk": {
+        "loginname": {"title": "Вхід", "description": "Один акаунт для всіх сервісів voronin.app. Пароль не потрібен."}
+    },
+    "en": {
+        "loginname": {
+            "title": "Sign in",
+            "description": "One account for every voronin.app service. No password needed.",
+        }
+    },
+}
+# The legal links Login v2 and the console show: ours, not ZITADEL's docs.
+PRIVACY = {"privacyLink": "https://id.voronin.app/privacy", "tosLink": "", "helpLink": "", "docsLink": "",
+           "supportEmail": "", "customLink": "", "customLinkText": ""}  # fmt: skip
+
+
+def _login_texts(z: Zitadel, report: list[str]) -> None:
+    service = "/zitadel.settings.v2.SettingsService"
+    for locale, texts in LOGIN_TEXTS.items():
+        current = z.call("POST", f"{service}/GetHostedLoginTranslation", {"locale": locale, "instance": True})
+        have = (current.get("translations") or {}).get("loginname") or {}
+        if all(have.get(k) == v for k, v in texts["loginname"].items()):
+            continue
+        z.call(
+            "POST", f"{service}/SetHostedLoginTranslation", {"locale": locale, "instance": True, "translations": texts}
+        )
+        report.append(f"login texts ({locale}): the brand's «{texts['loginname']['title']}»")
+    active = z.call("GET", "/admin/v1/policies/privacy").get("policy", {})
+    if any(active.get(k, "") != v for k, v in PRIVACY.items()):
+        z.call("PUT", "/admin/v1/policies/privacy", PRIVACY)
+        report.append("privacy policy: our links")
+
+
 def _login_policy(z: Zitadel, report: list[str]) -> None:
     """No self-registration on the default login policy; everything else as it is."""
     active = z.call("GET", "/admin/v1/policies/login").get("policy", {})
@@ -597,6 +632,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     current = read_env_file(prod_env) if prod_env.exists() else {}
     keys = {"ID_IDPS": _idps(z, s, rotate_idp_secrets, report).format()}
     _login_policy(z, report)
+    _login_texts(z, report)
     _instance_admins(z, s.env.get("ID_ADMINS", ""), report)
     keys |= _targets(z, s, report)
     services = {}

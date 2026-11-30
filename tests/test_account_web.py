@@ -59,8 +59,8 @@ class FakeOidc:
     def __init__(self) -> None:
         self.sub = "me"
 
-    def authorize_url(self, *, state: str, nonce: str, verifier: str, fresh: bool) -> str:
-        return f"https://id.example/authorize?state={state}&fresh={int(fresh)}"
+    def authorize_url(self, *, state: str, nonce: str, verifier: str, fresh: bool, login_hint: str = "") -> str:
+        return f"https://id.example/authorize?state={state}&fresh={int(fresh)}&hint={login_hint}"
 
     def exchange(self, code: str, verifier: str, nonce: str) -> dict:
         assert code == "the-code"
@@ -514,7 +514,7 @@ def test_gate_lets_the_admin_in_and_refuses_others(client, api):
 
 def test_sign_in_records_whether_an_admin(client, api):
     owner(api)
-    start = client.get("/account/login?next=/ui/console/")
+    start = client.get("/account/login?next=/ui/console/&idp=1")
     state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
     done = client.get(f"/account/callback?code=the-code&state={state}")
     assert done.headers["location"] == "/ui/console/"
@@ -621,3 +621,25 @@ def test_home_role_family_in_words(client, api):
     sign_in(client)
     section = text(client.get("/account")).split('id="services-h"')[1].split('id="linked"')[0]
     assert "Дім" in section and "vo-tag\">Сім'я" in section and ">family<" not in section
+
+
+def test_console_sign_in_offers_a_password_and_nothing_else_does(client):
+    choice = client.get("/account/login", params={"next": "/ui/console/"})
+    assert choice.status_code == 200
+    page = text(choice)
+    assert 'name="hint"' in page and "Ім'я для входу" in page
+    assert 'href="/account/login?next=%2Fui%2Fconsole%2F&amp;idp=1"' in choice.text
+    via_idp = client.get("/account/login", params={"next": "/ui/console/", "idp": "1"})
+    assert via_idp.status_code == 303 and via_idp.headers["location"].endswith("&hint=")
+    with_name = client.get("/account/login", params={"next": "/ui/console/", "hint": " owner@x "})
+    assert with_name.headers["location"].endswith("&hint=owner@x")
+    # Anywhere else: straight to ZITADEL, no login name, a hint is ignored.
+    plain = client.get("/account/login", params={"next": "/account", "hint": "owner@x"})
+    assert plain.status_code == 303 and plain.headers["location"].endswith("&hint=")
+
+
+def test_oidc_sends_the_login_hint():
+    oidc = Oidc(httpx.Client(), "https://id.example", "client-1")
+    url = oidc.authorize_url(state="s", nonce="n", verifier="v" * 43, fresh=False, login_hint="owner@x")
+    assert parse_qs(urlparse(url).query)["login_hint"] == ["owner@x"]
+    assert "login_hint" not in oidc.authorize_url(state="s", nonce="n", verifier="v" * 43, fresh=False)
