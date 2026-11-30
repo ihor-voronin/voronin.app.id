@@ -1,5 +1,6 @@
 import html
 import re
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -405,10 +406,12 @@ def test_idp_account_sees_no_password_section_no_admin(client, api):
     api.add("me", "2026-01-01", TG_A)
     sign_in(client)
     page = text(client.get("/account"))
-    assert 'id="linked"' in page and 'id="roles"' in page
+    assert 'id="linked"' in page and 'id="services"' in page
     assert 'id="security"' not in page and 'action="/account/password"' not in page
     assert 'id="admin"' not in page and "/ui/console" not in page
-    assert "Звичайний користувач" in page
+    # No service yet: the empty state with one way in, not a hidden section.
+    assert "Ще жодного сервісу" in page and 'href="https://dnd.voronin.app/"' in page
+    assert page.index('href="#services"') < page.index('href="#linked"')  # the first section
 
 
 def test_password_section_for_a_console_user_without_admin_parts(client, api):
@@ -432,7 +435,7 @@ def test_owner_sees_security_roles_and_the_console(client, api):
     page = text(client.get("/account"))
     assert "Ключі доступу" in page and 'vo-status-off">Не налаштовано' in page
     assert 'vo-status-ok">Застосунок-автентифікатор' in page
-    roles = page.split('id="roles-h"')[1].split('id="admin"')[0]
+    roles = page.split('id="services-h"')[1].split('id="linked"')[0]
     # A service: its name, address and favicon; a known role key in people's words.
     assert "Лист персонажа" in roles and "dnd.voronin.app" in roles and "project-dnd.svg" in roles
     assert 'vo-tag vo-tag-accent">Майстер' in roles
@@ -525,7 +528,7 @@ def test_unknown_role_key_shows_quiet_and_mono(client, api):
     api.add("me", "2026-01-01", TG_A)
     api.role_store["me"] = [("lol.voronin.app", ["captain"]), ("other-project", ["x"])]
     sign_in(client)
-    roles = text(client.get("/account")).split('id="roles-h"')[1]
+    roles = text(client.get("/account")).split('id="services-h"')[1].split('id="linked"')[0]
     assert "Арена" in roles and 'vo-tag vo-tag-quiet vo-mono">captain' in roles
     assert "other-project" in roles and "project-.svg" not in roles
 
@@ -557,3 +560,26 @@ def test_pages_are_noindex_with_a_preview_and_discord_has_its_mark(client, api):
     assert 'fill="#5865F2"' in page  # Discord's own mark, not a key
     og = client.get("/account/assets/og.png")
     assert og.status_code == 200 and og.content.startswith(b"\x89PNG")
+
+
+def test_services_newest_first_with_dates_roles_and_a_link(client, api, monkeypatch):
+    user = api.add("me", "2026-01-01", TG_A)
+    user.metadata["service_homebrew"] = "2026-11-20T10:00:00Z|2026-11-20T10:00:00Z"
+    user.metadata["service_dnd"] = "2026-03-12T10:00:00Z|2026-11-30T07:00:00Z"
+    api.role_store["me"] = [("dnd.voronin.app", ["gm"])]
+    monkeypatch.setattr("id_bridge.services.datetime", FixedNow)
+    sign_in(client)
+    section = text(client.get("/account")).split('id="services-h"')[1].split('id="linked"')[0]
+    assert section.index("Лист персонажа") < section.index("Homebrew")  # the latest sign-in first
+    assert "Востаннє сьогодні, вперше 12 березня" in section
+    assert "Востаннє 20 листопада" in section and "вперше 20 листопада" not in section
+    assert 'vo-tag vo-tag-accent">Майстер' in section
+    assert 'vo-tag vo-tag-quiet">Звичайний користувач' in section  # homebrew: no role there
+    assert 'href="https://dnd.voronin.app/" aria-label="Відкрити Лист персонажа, dnd.voronin.app"' in section
+    assert "Ще жодного сервісу" not in section
+
+
+class FixedNow(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 11, 30, 12, 0, tzinfo=UTC)

@@ -256,3 +256,15 @@ def test_merge_finishes_when_sessions_cannot_be_ended(monkeypatch):
     execute_merge(api, plan_merge(telegram, api.users["google"], IDPS))
     assert not api.users["telegram"].active
     assert TG_A in api.users["google"].links
+
+
+def test_merge_unites_the_services():
+    api = FakeApi()
+    google = api.add("google", "2026-01-01", GOOGLE_A, service_dnd="2026-05-01T00:00:00Z|2026-06-01T00:00:00Z")
+    telegram = api.add("telegram", "2026-02-01", TG_A, telegram_id="111",
+                       service_dnd="2026-03-01T00:00:00Z|2026-04-01T00:00:00Z",
+                       service_homebrew="2026-07-01T00:00:00Z|2026-07-01T00:00:00Z")  # fmt: skip
+    execute_merge(api, plan_merge(telegram, google, IDPS), alias_links=list(telegram.links))
+    survivor = api.users["google"].metadata
+    assert survivor["service_dnd"] == "2026-03-01T00:00:00Z|2026-06-01T00:00:00Z"
+    assert survivor["service_homebrew"] == "2026-07-01T00:00:00Z|2026-07-01T00:00:00Z"

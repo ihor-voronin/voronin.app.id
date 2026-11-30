@@ -18,13 +18,46 @@
 
 <div class="vo-with-toc">
   <nav class="vo-toc" aria-label="Розділи сторінки">
-    <a href="#linked" aria-current="true">Прив'язані акаунти</a>
+    <a href="#services" aria-current="true">Сервіси</a>
+    <a href="#linked">Прив'язані акаунти</a>
     {% if security %}<a href="#security">Пароль та безпека</a>{% endif %}
-    <a href="#roles">Ролі</a>
     {% if admin %}<a href="#admin">Адміністрування</a>{% endif %}
   </nav>
 
   <div>
+    <section class="vo-section" id="services" aria-labelledby="services-h">
+      <div class="vo-section-head">
+        <h2 class="vo-h2" id="services-h">Сервіси</h2>
+        <p class="vo-lead">Сервіси voronin.app, у які ви входили цим акаунтом, і ваші ролі в них.</p>
+      </div>
+      {% if services %}
+      <ul class="vo-rows" aria-label="Сервіси">
+        {% for r in services %}
+        <li class="vo-row">
+          <span class="vo-row-lead">{% if r.icon %}<img src="{{ asset(r.icon) }}" alt="" width="20" height="20">{% endif %}</span>
+          <span class="vo-row-main">
+            <span class="vo-row-title">{{ r.title }}</span>
+            {% if r.host %}<span class="vo-row-detail">{{ r.host }}</span>{% endif %}
+            {% if r.text %}<span class="vo-row-text">{{ r.text }}</span>{% endif %}
+          </span>
+          <span class="vo-row-end">
+            {% if r.tags %}<ul class="vo-tags">
+              {% for tag in r.tags %}<li class="vo-tag{% if tag.tone %} vo-tag-{{ tag.tone }}{% endif %}{% if tag.key %} vo-mono{% endif %}">{{ tag.label }}</li>{% endfor %}
+            </ul>{% else %}<span class="vo-tag vo-tag-quiet">Звичайний користувач</span>{% endif %}
+            {% if r.url %}<a class="vo-link" href="{{ r.url }}" aria-label="Відкрити {{ r.title }}, {{ r.host }}">Відкрити</a>{% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="vo-empty">
+        <h3 class="vo-h3">Ще жодного сервісу</h3>
+        <p class="vo-lead">Увійдіть цим акаунтом у будь-який сервіс voronin.app, і він з'явиться тут.</p>
+        <div class="vo-actions"><a class="vo-btn vo-btn-secondary" href="https://dnd.voronin.app/">Відкрити Лист персонажа</a></div>
+      </div>
+      {% endif %}
+    </section>
+
     <section class="vo-section" id="linked" aria-labelledby="linked-h">
       <div class="vo-section-head">
         <h2 class="vo-h2" id="linked-h">Прив'язані акаунти</h2>
@@ -138,28 +171,6 @@
       </div>
     </section>
     {% endif %}
-
-    <section class="vo-section" id="roles" aria-labelledby="roles-h">
-      <div class="vo-section-head">
-        <h2 class="vo-h2" id="roles-h">Ролі</h2>
-        <p class="vo-lead">Що вам можна в кожному сервісі. Ролі видає адміністратор, тут їх можна лише переглянути.</p>
-      </div>
-      {% if roles %}
-      <ul class="vo-rows">
-        {% for r in roles %}
-        <li class="vo-row">
-          <span class="vo-row-lead">{% if r.icon %}<img src="{{ asset(r.icon) }}" alt="" width="20" height="20">{% endif %}</span>
-          <span class="vo-row-main"><span class="vo-row-title">{{ r.title }}</span>{% if r.host %}<span class="vo-row-detail">{{ r.host }}</span>{% endif %}</span>
-          <span class="vo-row-end"><ul class="vo-tags">
-            {% for tag in r.tags %}<li class="vo-tag{% if tag.tone %} vo-tag-{{ tag.tone }}{% endif %}{% if tag.key %} vo-mono{% endif %}">{{ tag.label }}</li>{% endfor %}
-          </ul></span>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p><span class="vo-tag vo-tag-quiet">Звичайний користувач</span></p>
-      {% endif %}
-    </section>
 
     {% if admin %}
     <section class="vo-section" id="admin" aria-labelledby="admin-h">

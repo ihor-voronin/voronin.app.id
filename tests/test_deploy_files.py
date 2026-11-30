@@ -178,3 +178,15 @@ def test_every_served_asset_ships_in_the_package():
     shipped = patterns["id_bridge"]
     for name in ASSETS:
         assert any(fnmatch(f"static/{name}", pattern) for pattern in shipped), name
+
+
+def test_every_variable_the_bridge_reads_reaches_its_container():
+    """compose passes id-bridge's environment by name: a variable the code reads but compose
+    leaves out is silently empty in production (configure.py and migrate.py run elsewhere)."""
+    files = [p for p in Path("src/id_bridge").glob("*.py") if p.name not in {"configure.py", "migrate.py"}]
+    source = "".join(p.read_text(encoding="utf-8") for p in files)
+    read = set(re.findall(r'os\.environ(?:\.get)?\(\s*"(ID_[A-Z_]+)"', source))
+    # These have defaults in the code.
+    optional = {"ID_PUBLIC_URL", "ID_PRIVACY_CONTACT", "ID_BRIDGE_TELEGRAM_ISSUER", "ID_SERVICE_EMAIL_DOMAIN"}
+    missing = sorted(read - set(compose()["services"]["id-bridge"]["environment"]) - optional)
+    assert missing == [], missing
