@@ -613,3 +613,11 @@ def test_change_name_needs_a_given_name_and_csrf(client, api):
     assert client.post("/account/name", data={"csrf": "forged", "given": "Bob"}).status_code == 403
     long = client.post("/account/name", data={"csrf": csrf, "given": "A" * 81})
     assert long.status_code == 400 and "Не довше за 80 символів." in text(long)
+
+
+def test_home_role_family_in_words(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    api.role_store["me"] = [("home.voronin.app", ["family"])]
+    sign_in(client)
+    section = text(client.get("/account")).split('id="services-h"')[1].split('id="linked"')[0]
+    assert "Дім" in section and "vo-tag\">Сім'я" in section and ">family<" not in section
