@@ -325,7 +325,8 @@ def service_rows(user: User, grants: list[tuple[str, list[str]]], now: datetime 
             rows.append({"title": project.name, "host": host, "icon": project.icon, "url": project.url, "text": "",
                          "tags": _tags(keys)})  # fmt: skip
         elif not project:
-            rows.append({"title": host, "host": "", "icon": "", "url": "", "text": "", "tags": _tags(keys)})
+            # Not in the brand's projects.json yet: the host as the title, the brand's neutral icon.
+            rows.append({"title": host, "host": "", "icon": "service.svg", "url": "", "text": "", "tags": _tags(keys)})
     admin = [{"label": ADMIN_ROLE_LABELS.get(role, role), "tone": "accent"} for role in user.admin_roles]
     if admin and not user.machine:
         project = services.projects()["id"]
@@ -688,7 +689,9 @@ ASSETS = {
     "og.png": "image/png",  # the link preview (voronin.app.brand assets/icons/og.png), also at /og.png
     "account.js": "text/javascript; charset=utf-8",
     # The services' favicons (voronin.app.brand assets/projects/<slug>/favicon-32.svg) for «Ролі».
-    **{f"project-{slug}.svg": "image/svg+xml" for slug in ("id", "dnd", "homebrew", "lol", "media")},
+    # Every project of the brand's projects.json: a new service needs that file and its icon only.
+    **{project.icon: "image/svg+xml" for project in services.projects().values()},
+    "service.svg": "image/svg+xml",  # a service not in projects.json yet (voronin.app.brand assets/icons)
     # JetBrains Mono (OFL, The JetBrains Mono Project Authors): eyebrows, addresses, role keys.
     **{
         f"jetbrains-mono-{subset}-{weight}-normal.woff2": "font/woff2"

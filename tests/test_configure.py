@@ -429,7 +429,13 @@ def test_account_page_settings_written_once(fake, zitadel, tmp_path: Path):
     assert app["oidcConfig"]["redirectUris"] == ["https://id.voronin.app/account/callback"]
     assert app["oidcConfig"]["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
     assert "backChannelLogoutUri" not in app["oidcConfig"]
-    assert sorted(fake.projects.values()) == ["ZITADEL", "dnd.voronin.app", "homebrew.voronin.app", "id.voronin.app"]
+    assert sorted(fake.projects.values()) == [
+        "ZITADEL",
+        "dnd.voronin.app",
+        "home.voronin.app",
+        "homebrew.voronin.app",
+        "id.voronin.app",
+    ]
     assert list(fake.machines.values()) == ["id-account"]
     assert list(fake.members.values()) == [["ORG_USER_MANAGER"]]
     assert values["ID_ACCOUNT_PAT"] == "account-pat-1"
@@ -626,3 +632,17 @@ def test_instance_admins_from_configure_env(fake, zitadel, tmp_path: Path):
     fake.writes.clear()
     configure(zitadel, settings, tmp_path / "prod.env")
     assert not any(path.startswith("/admin/v1/members") for _, path in fake.writes)
+
+
+def test_home_client_public_with_the_family_role(fake, zitadel, tmp_path: Path):
+    settings = dataclasses.replace(SETTINGS, env={"ID_HOME_FAMILY": "ihor-2,mom-4"})
+    configure(zitadel, settings, tmp_path / "prod.env")
+    project = next(i for i, name in fake.projects.items() if name == "home.voronin.app")
+    config = next(a for a in fake.apps.values() if a["name"] == "home")["oidcConfig"]
+    assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert config["redirectUris"] == ["https://home.voronin.app/auth/callback"]
+    assert config["backChannelLogoutUri"] == "https://home.voronin.app/auth/backchannel-logout"
+    assert config["idTokenRoleAssertion"] is True and config["idTokenUserinfoAssertion"] is True
+    assert fake.project_roles[project] == ["family"]
+    assert fake.user_grants[("mom-4", project)]["roleKeys"] == ["family"]
+    assert f"home={config['clientId']}" in (tmp_path / "prod.env").read_text(encoding="utf-8")

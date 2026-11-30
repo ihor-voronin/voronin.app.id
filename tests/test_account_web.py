@@ -531,7 +531,7 @@ def test_unknown_role_key_shows_quiet_and_mono(client, api):
     sign_in(client)
     roles = text(client.get("/account")).split('id="services-h"')[1].split('id="linked"')[0]
     assert "Арена" in roles and 'vo-tag vo-tag-quiet vo-mono">captain' in roles
-    assert "other-project" in roles and "project-.svg" not in roles
+    assert "other-project" in roles and "service.svg" in roles  # the neutral icon
 
 
 def test_page_script_and_project_icons(client):
