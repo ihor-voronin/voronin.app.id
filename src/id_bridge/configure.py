@@ -285,6 +285,15 @@ def clients(base: str) -> tuple[ClientApp, ...]:
             ("https://dnd.voronin.app/",),
             "https://dnd.voronin.app/api/v1/auth/backchannel-logout",
         ),
+        # homebrew.voronin.app (voronin.app.homebrew): open to every id account, no roles yet; its
+        # client id goes into its own prod.env as HOMEBREW_ID_CLIENT_ID.
+        ClientApp(
+            "homebrew.voronin.app",
+            "homebrew-web",
+            ("https://homebrew.voronin.app/api/v1/auth/callback",),
+            ("https://homebrew.voronin.app/",),
+            "https://homebrew.voronin.app/api/v1/auth/backchannel-logout",
+        ),
     )
 
 

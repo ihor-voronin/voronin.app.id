@@ -77,6 +77,7 @@ PKCE, no secret. `id-configure` prints every client id; it goes into that site's
 | --- | --- | --- | --- |
 | id.voronin.app/account | `id.voronin.app` / `account` | `/account/callback` | none |
 | dnd.voronin.app | `dnd.voronin.app` / `dnd-web` | `/api/v1/auth/callback` | `/api/v1/auth/backchannel-logout` |
+| homebrew.voronin.app | `homebrew.voronin.app` / `homebrew-web` | `/api/v1/auth/callback` | `/api/v1/auth/backchannel-logout` |
 
 A new site (lol, homebrew, media) is one more `ClientApp` row. What a client gets in its tokens:
 `sub`, `sid`, the profile claims, `telegram_id` (absent without Telegram), `discord_id`, and

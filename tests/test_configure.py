@@ -363,7 +363,7 @@ def test_account_page_settings_written_once(fake, zitadel, tmp_path: Path):
     assert app["oidcConfig"]["redirectUris"] == ["https://id.voronin.app/account/callback"]
     assert app["oidcConfig"]["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
     assert "backChannelLogoutUri" not in app["oidcConfig"]
-    assert sorted(fake.projects.values()) == ["ZITADEL", "dnd.voronin.app", "id.voronin.app"]
+    assert sorted(fake.projects.values()) == ["ZITADEL", "dnd.voronin.app", "homebrew.voronin.app", "id.voronin.app"]
     assert list(fake.machines.values()) == ["id-account"]
     assert list(fake.members.values()) == [["ORG_USER_MANAGER"]]
     assert values["ID_ACCOUNT_PAT"] == "account-pat-1"
@@ -481,3 +481,17 @@ def test_branding_colour_drift_is_put_back(fake, zitadel, tmp_path: Path):
     assert fake.label_active["primaryColorDark"] == "#6ad7e5"
     assert fake.uploads == []  # the logo and icon stay
     assert "branding: colours of voronin.app «Сигнал»" in report
+
+
+def test_homebrew_client(fake, zitadel, tmp_path: Path):
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    project = next(i for i, name in fake.projects.items() if name == "homebrew.voronin.app")
+    app = next(a for a in fake.apps.values() if a["name"] == "homebrew-web")
+    assert app["project"] == project
+    config = app["oidcConfig"]
+    assert config["redirectUris"] == ["https://homebrew.voronin.app/api/v1/auth/callback"]
+    assert config["postLogoutRedirectUris"] == ["https://homebrew.voronin.app/"]
+    assert config["backChannelLogoutUri"] == "https://homebrew.voronin.app/api/v1/auth/backchannel-logout"
+    assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert f"app homebrew-web: created, client id {config['clientId']}" in report
+    assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
