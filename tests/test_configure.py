@@ -178,7 +178,8 @@ class FakeZitadel:
         if method == "POST" and path.endswith("/apps/_search"):
             project = path.split("/")[4]
             # Like ZITADEL: default enum values are left out.
-            defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER"}
+            defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
+                        "authMethodType": "OIDC_AUTH_METHOD_TYPE_BASIC"}  # fmt: skip
             found = [
                 {"id": i, **a, "oidcConfig": {k: v for k, v in a["oidcConfig"].items() if defaults.get(k) != v}}
                 for i, a in self.apps.items()

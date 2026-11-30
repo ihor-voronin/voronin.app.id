@@ -454,8 +454,9 @@ def _ensure_client(z: Zitadel, client: ClientApp, report: list[str], env: dict[s
         )
         _write_secret(secret_file, client, app["oidcConfig"]["clientId"], secret["clientSecret"], report)
     current = app.get("oidcConfig") or {}
-    # ZITADEL leaves enum values that are the default (WEB, BEARER) out of its answers.
-    defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER"}
+    # ZITADEL leaves enum values that are the default (WEB, BEARER, BASIC) out of its answers.
+    defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
+                "authMethodType": "OIDC_AUTH_METHOD_TYPE_BASIC"}  # fmt: skip
     if any(current.get(key, defaults.get(key)) != value for key, value in config.items()):
         z.call("PUT", f"/management/v1/projects/{project_id}/apps/{app['id']}/oidc_config", config)
         report.append(f"app {client.app}: updated, client id {current['clientId']}")
