@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% import "brand.html" as brand %}
 {% block content %}
-<section class="card">
+<section class="vo-card vo-stack">
   {{ brand.notice(notice.tone, notice.title, notice.text) }}
   {% if back or login %}
-  <div class="actions">
+  <div class="vo-actions">
     {% if login %}<a class="vo-btn vo-btn-primary" href="/account/login">Увійти</a>{% endif %}
     {% if back %}<a class="vo-btn {{ 'vo-btn-secondary' if login else 'vo-btn-primary' }}" href="/account">До акаунта</a>{% endif %}
   </div>
