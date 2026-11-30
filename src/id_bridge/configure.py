@@ -22,7 +22,11 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
 - the client apps (CLIENTS: one project + one OIDC app per site, web, code + PKCE, no secret):
   "account" (the account page, docs/accounts.md) and "dnd-web" (dnd.voronin.app, with
   back-channel logout); every client id is in the report;
-- the machine user "id-account" with ORG_USER_MANAGER on the org and a PAT.
+- the machine user "id-account" with ORG_USER_MANAGER on the org and a PAT;
+- the instance branding (label policy) in the colours of the voronin.app brand «Сигнал», dark
+  in both of ZITADEL's variants (BRANDING; values from ihor-voronin/voronin.app.brand tokens/tokens.json), the ZITADEL
+  watermark off, activated; the logo and the icon (deploy/branding/) uploaded when the active
+  policy has none.
 
 What id-bridge needs goes straight into deploy/secrets/prod.env (git-crypt): the targets' signing
 keys ID_BRIDGE_KEY_INTENT / ID_BRIDGE_KEY_USERINFO, ID_IDPS (kind=IdP id), ID_ACCOUNT_CLIENT_ID,
@@ -62,6 +66,21 @@ KEY_ENV = {
 # a bridge that is down must only drop the telegram_id claim, never block sign-in.
 # bridge-session is called asynchronously after the event (restAsync): nothing to interrupt.
 INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False, "bridge-session": None}
+
+# The voronin.app brand «Сигнал» (voronin.app.brand tokens/tokens.json). The brand is dark only,
+# so ZITADEL's light variant gets the dark values too: the login is dark whatever the system says.
+# primary = accent, background = bg, warn = danger, font = ink. All text pairs pass WCAG AA.
+_DARK = {"primaryColor": "#6ad7e5", "backgroundColor": "#0c111b", "warnColor": "#ff8f8a", "fontColor": "#e6ecf5"}
+BRANDING = {**_DARK, **{f"{k}Dark": v for k, v in _DARK.items()}, "disableWatermark": True}
+BRANDING_DIR = Path(__file__).resolve().parents[2] / "deploy" / "branding"
+# Asset path under /assets/v1/instance/policy/label/ → file in deploy/branding, and the label
+# policy field that shows it is set.
+BRANDING_ASSETS = {
+    "logo": ("logo-dark.png", "logoUrl"),
+    "logo/dark": ("logo-dark.png", "logoUrlDark"),
+    "icon": ("icon.png", "iconUrl"),
+    "icon/dark": ("icon.png", "iconUrlDark"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +144,11 @@ class Zitadel:
                 message = response.text[:200]
             raise ApiError(f"{method} {path}: {response.status_code} {message}", response.status_code)
         return response.json() if response.content else {}
+
+    def upload(self, path: str, name: str, content: bytes, media_type: str) -> None:
+        response = self.client.post(path, files={"file": (name, content, media_type)})
+        if response.status_code >= 400:
+            raise ApiError(f"POST {path}: {response.status_code} {response.text[:200]}", response.status_code)
 
 
 def _ensure_idp(z: Zitadel, kind: str, body: dict[str, Any], same: dict[str, Any], rotate: bool) -> tuple[str, str]:
@@ -371,6 +395,27 @@ def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
     return z.call("POST", f"/management/v1/users/{user_id}/pats", {})["token"]
 
 
+def _branding(z: Zitadel, report: list[str]) -> None:
+    """The label policy: brand colours, no watermark, logo and icon; activated after any change."""
+    active = z.call("GET", "/admin/v1/policies/label").get("policy", {})
+    changed = False
+    if any(str(active.get(k, "")).lower() != str(v).lower() for k, v in BRANDING.items()):
+        # A PUT replaces the whole policy: keep the fields this code doesn't own.
+        keep = {k: active[k] for k in ("hideLoginNameSuffix", "themeMode") if k in active}
+        z.call("PUT", "/admin/v1/policies/label", keep | BRANDING)
+        report.append("branding: colours of voronin.app «Сигнал»")
+        changed = True
+    for asset, (file, field) in BRANDING_ASSETS.items():
+        if not active.get(field):
+            content = (BRANDING_DIR / file).read_bytes()
+            z.upload(f"/assets/v1/instance/policy/label/{asset}", file, content, "image/png")
+            report.append(f"branding: {asset} uploaded")
+            changed = True
+    if changed:
+        z.call("POST", "/admin/v1/policies/label/_activate", {})
+        report.append("branding: activated")
+
+
 def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bool = False) -> list[str]:
     report: list[str] = []
     current = read_env_file(prod_env) if prod_env.exists() else {}
@@ -383,6 +428,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     pat = _account_user(z, bool(current.get("ID_ACCOUNT_PAT")), report)
     keys["ID_ACCOUNT_PAT"] = pat or current["ID_ACCOUNT_PAT"]
     keys["ID_ACCOUNT_COOKIE_KEY"] = current.get("ID_ACCOUNT_COOKIE_KEY") or secrets.token_urlsafe(32)
+    _branding(z, report)
     if write_keys(prod_env, keys):
         report.append(f"{prod_env}: id-bridge settings written; commit and deploy")
     return report
