@@ -133,3 +133,12 @@ def test_login_gets_the_telegram_icon():
     assert 'form:has(input[name="provider"][value="oidc"])' in css
     # Login v2's CSP: img-src 'self' (no data: URLs), so the logo comes from id-bridge.
     assert 'url("/account/assets/telegram-logo.svg")' in css and 'url("data:' not in css
+
+
+def test_console_only_through_the_gate():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    block = site.split("handle /ui/console* {\n", 1)[1].split("\n\t}\n", 1)[0]
+    assert re.search(r"forward_auth id-bridge:8000 \{\s*uri /account/gate/console\s*\}", block)
+    assert block.index("forward_auth") < block.index("reverse_proxy h2c://id-zitadel:8080")
+    assert site.index("handle /ui/console*") < site.index("\thandle {\n\t\treverse_proxy h2c")
+    assert "redir / /account 302" in site

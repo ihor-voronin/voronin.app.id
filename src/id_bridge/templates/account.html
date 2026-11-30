@@ -11,12 +11,19 @@
 <h1>{{ user.name }}</h1>
 {% if user.created %}<p class="lead">Акаунт voronin.app, створений {{ user.created }}</p>{% endif %}
 
+<nav class="sections-nav" aria-label="Розділи акаунта">
+  <a href="#accounts">Прив'язані акаунти</a>
+  {% if security %}<a href="#security">Пароль та безпека</a>{% endif %}
+  <a href="#roles">Ролі</a>
+  {% if admin %}<a href="#admin">Адміністрування</a>{% endif %}
+</nav>
+
 {% if notice %}{{ brand.notice(notice.tone, notice.title, notice.text) }}{% endif %}
 
-<section class="section" aria-labelledby="methods-title">
-  <h2 id="methods-title">Способи входу</h2>
-  <p>{% if can_link %}Прив'яжіть ще один спосіб, і він вестиме в цей самий акаунт у всіх сервісах
-    voronin.app.{% else %}Усі доступні способи входу вже прив'язані.{% endif %}</p>
+<section class="section" id="accounts" aria-labelledby="accounts-title">
+  <h2 id="accounts-title">Прив'язані акаунти</h2>
+  <p>{% if can_link %}Прив'яжіть ще один акаунт, і він вестиме в цей самий акаунт voronin.app у всіх
+    сервісах.{% else %}Усі доступні акаунти вже прив'язані.{% endif %}</p>
   <ul class="methods">
     {% for m in rows %}
     <li class="vo-method">
@@ -47,18 +54,94 @@
     </li>
     {% endfor %}
   </ul>
+
+  <div class="card subsection" id="merge">
+    <h3>Є ще один акаунт?</h3>
+    <p>Якщо ви колись входили іншим способом і маєте окремий акаунт (наприклад, з іншими персонажами в dnd),
+      його можна об'єднати з цим.</p>
+    {% if can_link %}
+    <p class="muted">Натисніть «Прив'язати» біля того способу входу й увійдіть ним. Ми побачимо, що він уже має
+      свій акаунт, і запропонуємо об'єднати два акаунти в один: з усіма способами входу й даними в сервісах.</p>
+    {% else %}
+    <p class="muted">Спершу відв'яжіть тут спосіб того ж типу, що й у другому акаунті, а тоді прив'яжіть спосіб
+      другого акаунта: ми запропонуємо їх об'єднати.</p>
+    {% endif %}
+  </div>
 </section>
 
-<section class="section card" id="merge" aria-labelledby="merge-title">
-  <h2 id="merge-title">Є ще один акаунт?</h2>
-  <p>Якщо ви колись входили іншим способом і маєте окремий акаунт (наприклад, з іншими персонажами в dnd),
-    його можна об'єднати з цим.</p>
-  {% if can_link %}
-  <p class="muted">Натисніть «Прив'язати» біля того способу входу й увійдіть ним. Ми побачимо, що він уже має
-    свій акаунт, і запропонуємо об'єднати два акаунти в один: з усіма способами входу й даними в сервісах.</p>
-  {% else %}
-  <p class="muted">Спершу відв'яжіть тут спосіб того ж типу, що й у другому акаунті, а тоді прив'яжіть спосіб
-    другого акаунта: ми запропонуємо їх об'єднати.</p>
+{% if security %}
+<section class="section" id="security" aria-labelledby="security-title">
+  <h2 id="security-title">Пароль та безпека</h2>
+  <p>Цей акаунт входить і з паролем.</p>
+  <form class="card subsection password-form" method="post" action="/account/password" novalidate>
+    <h3>Змінити пароль</h3>
+    {% if password_errors %}{{ brand.notice("error", "Пароль не змінено", "Виправте позначені поля.") }}{% endif %}
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% set fields = [("current", "Поточний пароль", "current-password", ""),
+                     ("new", "Новий пароль", "new-password", rules),
+                     ("repeat", "Повторіть новий пароль", "new-password", "")] %}
+    {% for name, label, autocomplete, hint in fields %}
+    {% set error = password_errors.get(name) %}
+    {% set first_error = error and (password_errors | first) == name %}
+    <div class="field{% if error %} field-error{% endif %}">
+      <label for="pw-{{ name }}">{{ label }}</label>
+      <input id="pw-{{ name }}" name="{{ name }}" type="password" autocomplete="{{ autocomplete }}" required
+             {% if hint or error %}aria-describedby="{% if hint %}pw-{{ name }}-hint{% endif %}{% if error %} pw-{{ name }}-error{% endif %}"{% endif %}
+             {% if error %}aria-invalid="true"{% endif %}{% if first_error %} autofocus{% endif %}>
+      {% if hint %}<p class="field-hint" id="pw-{{ name }}-hint">{{ hint }}</p>{% endif %}
+      {% if error %}<p class="field-message" id="pw-{{ name }}-error">{{ error }}</p>{% endif %}
+    </div>
+    {% endfor %}
+    <div class="actions"><button class="vo-btn vo-btn-primary" type="submit">Змінити пароль</button></div>
+  </form>
+  {% if security.admin %}
+  <ul class="methods">
+    <li class="vo-method">
+      {{ brand.mark("key") }}
+      <div class="vo-method-main">
+        <p class="vo-method-name">Ключі доступу (passkeys)</p>
+        <p class="vo-method-detail">{{ "Налаштовано" if security.passkey else "Не налаштовано" }}</p>
+      </div>
+      <a class="vo-btn vo-btn-ghost method-action" href="{{ console }}users/me">Керувати в консолі</a>
+    </li>
+    <li class="vo-method">
+      {{ brand.mark("key") }}
+      <div class="vo-method-main">
+        <p class="vo-method-name">Двофакторна автентифікація</p>
+        <p class="vo-method-detail">{{ security.mfa | join(", ") if security.mfa else "Не налаштовано" }}</p>
+      </div>
+      <a class="vo-btn vo-btn-ghost method-action" href="{{ console }}users/me">Керувати в консолі</a>
+    </li>
+  </ul>
   {% endif %}
 </section>
+{% endif %}
+
+<section class="section" id="roles" aria-labelledby="roles-title">
+  <h2 id="roles-title">Ролі</h2>
+  {% if roles %}
+  <p>Ролі видає адміністратор. Тут їх можна лише переглянути.</p>
+  <ul class="methods">
+    {% for r in roles %}
+    <li class="vo-method role-row">
+      <div class="vo-method-main">
+        <p class="vo-method-name">{{ r.service }}</p>
+        <p class="tags">{% for role in r.roles %}<span class="tag{% if not r["keys"] %} tag-label{% endif %}">{{ role }}</span>{% endfor %}</p>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Звичайний користувач: особливих ролей у сервісах немає.</p>
+  {% endif %}
+</section>
+
+{% if admin %}
+<section class="section" id="admin" aria-labelledby="admin-title">
+  <h2 id="admin-title">Адміністрування</h2>
+  <p>Користувачі, ролі, метадані й налаштування id.voronin.app: у консолі ZITADEL. Вона відкривається лише
+    адміністраторам.</p>
+  <div class="actions"><a class="vo-btn vo-btn-secondary" href="{{ console }}">Консоль ZITADEL</a></div>
+</section>
+{% endif %}
 {% endblock %}

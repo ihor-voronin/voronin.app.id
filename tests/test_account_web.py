@@ -9,7 +9,7 @@ from test_accounts import GOOGLE_A, IDPS, TG_A, TG_B, FakeApi
 from id_bridge import account_web, signed
 from id_bridge.account_web import LOGIN_COOKIE, SESSION_COOKIE, Context, Oidc, account_context
 from id_bridge.app import app
-from id_bridge.zitadel_api import Intent, Link
+from id_bridge.zitadel_api import Intent, Link, ZitadelError
 
 KEY = b"cookie-key-for-tests"
 NOW = 1_800_000_000.0
@@ -22,6 +22,21 @@ class WebApi(FakeApi):
         super().__init__()
         self.next_intent: Intent | None = None
         self.started: list[str] = []
+        self.role_store: dict[str, list[tuple[str, list[str]]]] = {}
+        self.passwords: dict[str, str] = {}
+        self.rules = {"minLength": "8", "requiresUppercase": True, "requiresLowercase": True, "requiresNumber": True,
+                      "requiresSymbol": True}  # fmt: skip
+
+    def roles(self, user_id: str) -> list[tuple[str, list[str]]]:
+        return list(self.role_store.get(user_id, []))
+
+    def password_rules(self) -> dict:
+        return dict(self.rules)
+
+    def set_password(self, user_id: str, current: str, new: str) -> None:
+        if self.passwords.get(user_id) != current:
+            raise ZitadelError("POST", "/password", 400, "Password is invalid (COMMAND-3M0fs)")
+        self.passwords[user_id] = new
 
     def start_intent(self, idp_id: str, success_url: str, failure_url: str) -> tuple[str, str]:
         intent_id = f"9{len(self.started)}"
@@ -98,7 +113,7 @@ def test_login_round_trip(client, api):
     page = client.get("/account")
     assert page.status_code == 200
     assert "a@gmail.com" in text(page)
-    rows = text(page).split("Способи входу</h2>")[1].split("Є ще один акаунт?")[0]
+    rows = text(page).split("Прив'язані акаунти</h2>")[1].split("Є ще один акаунт?")[0]
     # Google is linked: shown as linked (with whose it is), not offered; Telegram and Discord are offered.
     assert rows.count("Прив'язати</button>") == 2
     assert rows.count("vo-method-state\">Прив'язано") == 1 and "a@gmail.com" in rows
@@ -317,8 +332,8 @@ def test_everything_linked_still_explains_merging(client, api):
     api.add("me", "2026-01-01", TG_A, GOOGLE_A, Link("dc", "803", "nelly"))
     sign_in(client)
     page = text(client.get("/account"))
-    assert "Усі доступні способи входу вже прив'язані." in page
-    rows = page.split("Способи входу</h2>")[1].split("Є ще один акаунт?")[0]
+    assert "Усі доступні акаунти вже прив'язані." in page
+    rows = page.split("Прив'язані акаунти</h2>")[1].split("Є ще один акаунт?")[0]
     assert "Прив'язати</button>" not in rows and rows.count("vo-method-state\">Прив'язано") == 3
 
 
@@ -370,3 +385,130 @@ def test_brand_assets(client):
         assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
     assert "--accent: #6ad7e5" in client.get("/account/assets/tokens.css").text
     assert client.get("/account/assets/voronin-app-logo.svg").content.startswith(b"<svg")
+
+
+# Sections: password and security, roles, administration ---------------------------------------
+
+PASSWORD = "AUTHENTICATION_METHOD_TYPE_PASSWORD"
+
+
+def owner(api: WebApi, *extra_methods: str):
+    user = api.add("me", "2026-01-01", GOOGLE_A)
+    user.methods = {PASSWORD, *extra_methods}
+    user.is_member, user.admin_roles = True, ["IAM_OWNER", "ORG_OWNER"]
+    api.passwords["me"] = "Old-pass-1!"
+    return user
+
+
+def test_idp_account_sees_no_password_section_no_admin(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert 'id="accounts"' in page and 'id="roles"' in page
+    assert 'id="security"' not in page and 'action="/account/password"' not in page
+    assert 'id="admin"' not in page and "/ui/console" not in page
+    assert "Звичайний користувач" in page
+
+
+def test_password_section_for_a_console_user_without_admin_parts(client, api):
+    user = api.add("me", "2026-01-01")
+    user.methods = {PASSWORD}
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert 'id="security"' in page and 'action="/account/password"' in page
+    assert "Щонайменше 8 символів: великі й малі літери, цифра, символ." in page
+    # Passkeys and two-factor: admins only for now.
+    assert "Ключі доступу" not in page and "Двофакторна" not in page and "/ui/console" not in page
+    # The password is not a row among the linked accounts any more.
+    rows = page.split("Прив'язані акаунти</h2>")[1].split("Є ще один акаунт?")[0]
+    assert ">Пароль<" not in rows
+
+
+def test_owner_sees_security_roles_and_the_console(client, api):
+    owner(api, "AUTHENTICATION_METHOD_TYPE_TOTP")
+    api.role_store["me"] = [("dnd.voronin.app", ["gm"]), ("ZITADEL", ["console"])]
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert "Ключі доступу (passkeys)" in page and "Не налаштовано" in page
+    assert "Застосунок-автентифікатор" in page
+    roles = page.split('id="roles-title"')[1].split('id="admin"')[0]
+    assert "dnd.voronin.app" in roles and ">gm<" in roles and "Адміністратор id.voronin.app" in roles
+    assert ">console<" not in roles  # the console's own project is plumbing, not a role to show
+    assert 'id="admin"' in page and 'href="/ui/console/"' in page
+
+
+def test_change_password(client, api):
+    owner(api)
+    csrf = sign_in(client)
+    form = {"csrf": csrf, "current": "Old-pass-1!", "new": "New-pass-2?", "repeat": "New-pass-2?"}
+    response = client.post("/account/password", data=form)
+    assert response.headers["location"] == "/account?done=password#security"
+    assert api.passwords["me"] == "New-pass-2?"
+
+
+def test_change_password_errors_per_field(client, api):
+    owner(api)
+    csrf = sign_in(client)
+    weak = client.post("/account/password", data={"csrf": csrf, "current": "Old-pass-1!", "new": "short",
+                                                    "repeat": "other"})  # fmt: skip
+    assert weak.status_code == 400
+    page = text(weak)
+    assert 'id="pw-new-error"' in page and "щонайменше 8 символів" in page and "повтор збігається" in page
+    # The notice is in the password card, next to the fields, and the first wrong field has the focus.
+    form = page.split('action="/account/password"')[1]
+    assert "Пароль не змінено" in form and "Пароль не змінено" not in page.split('action="/account/password"')[0]
+    assert 'id="pw-current"' not in page.split("autofocus")[0].rsplit("<input", 1)[1]
+    assert page.split("autofocus")[0].rsplit("<input", 1)[1].count('id="pw-new"') == 1
+    assert api.passwords["me"] == "Old-pass-1!"
+    wrong = text(client.post("/account/password", data={"csrf": csrf, "current": "nope", "new": "New-pass-2?",
+                                                          "repeat": "New-pass-2?"}))  # fmt: skip
+    assert 'id="pw-current-error"' in wrong and "Поточний пароль неправильний." in wrong
+
+
+def test_change_password_refused_without_a_password_or_csrf(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    csrf = sign_in(client)
+    form = {"csrf": csrf, "current": "x", "new": "New-pass-2?", "repeat": "New-pass-2?"}
+    assert client.post("/account/password", data=form).status_code == 400
+    owner_api = api.users["me"]
+    owner_api.methods = {PASSWORD}
+    assert client.post("/account/password", data=form | {"csrf": "forged"}).status_code == 403
+
+
+# The console gate ------------------------------------------------------------------------------
+
+
+def test_gate_sends_a_stranger_to_sign_in_and_back(client, api):
+    response = client.get("/account/gate/console", headers={"X-Forwarded-Uri": "/ui/console/users/me?id=general"})
+    assert response.status_code == 303
+    assert parse_qs(urlparse(response.headers["location"]).query)["next"] == ["/ui/console/users/me?id=general"]
+    sign_in(client)  # a cookie from before the gate: no `admin` in it, so sign in again
+    assert client.get("/account/gate/console").status_code == 303
+
+
+def test_gate_lets_the_admin_in_and_refuses_others(client, api):
+    sign_in(client, admin=True)
+    assert client.get("/account/gate/console", headers={"Sec-Fetch-Dest": "document"}).status_code == 204
+    sign_in(client, admin=False)
+    refused = client.get("/account/gate/console", headers={"Sec-Fetch-Dest": "document"})
+    assert refused.status_code == 403 and "Консоль доступна лише адміністратору" in text(refused)
+    assert 'href="/account"' in text(refused)
+    # Scripts and data of the console are not pages: ZITADEL's own role check guards the data.
+    assert client.get("/account/gate/console", headers={"Sec-Fetch-Dest": "script"}).status_code == 204
+
+
+def test_sign_in_records_whether_an_admin(client, api):
+    owner(api)
+    start = client.get("/account/login?next=/ui/console/")
+    state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+    done = client.get(f"/account/callback?code=the-code&state={state}")
+    assert done.headers["location"] == "/ui/console/"
+    assert session_of(client)["admin"] is True
+
+
+def test_login_next_only_account_or_console(client):
+    for bad in ("https://evil.example/", "//evil.example/ui/console/", "/ui/consolex", r"/ui/console/\evil"):
+        response = client.get("/account/login", params={"next": bad})
+        cookie = signed.loads(client.cookies.get(LOGIN_COOKIE, domain="testserver.local"), KEY, now=NOW)
+        assert cookie["next"] == "/account", bad
+        assert response.status_code == 303

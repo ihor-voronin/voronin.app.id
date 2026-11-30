@@ -1,5 +1,10 @@
 """https://id.voronin.app/account: the person's own page (docs/accounts.md).
 
+Sections: linked accounts (IdPs: link, unlink, merge), password and security (only for an account
+with a password; passkeys and two-factor only for admins, as status with a link to the console),
+roles (read only), administration (admins only). The gate /account/gate/console keeps the ZITADEL
+console to admins (deploy/site.caddy asks it before every page of /ui/console).
+
 The page signs in through ZITADEL like any service (OIDC code + PKCE, public client
 ID_ACCOUNT_CLIENT_ID) and keeps `sub` + `auth_time` in the signed cookie `__Host-id-account`.
 ZITADEL calls go out as the service user `id-account` (ID_ACCOUNT_PAT). Every POST needs the
@@ -47,8 +52,30 @@ NOTICES = {
     "already": ("info", "Цей спосіб входу вже прив'язаний", "Він і так веде у ваш акаунт. Нічого не змінено."),
     "unlinked": ("ok", "Спосіб входу відв'язано", "Ним більше не можна увійти в цей акаунт."),
     "merged": ("ok", "Акаунти об'єднано", "Усі способи входу тепер ведуть у цей акаунт."),
+    "password": ("ok", "Пароль змінено", "Наступного разу входьте з новим паролем."),
 }
-METHOD_LABELS = {"AUTHENTICATION_METHOD_TYPE_PASSWORD": "Пароль", "AUTHENTICATION_METHOD_TYPE_PASSKEY": "Ключ доступу"}
+PASSWORD, PASSKEY = "AUTHENTICATION_METHOD_TYPE_PASSWORD", "AUTHENTICATION_METHOD_TYPE_PASSKEY"
+METHOD_LABELS = {PASSWORD: "Пароль", PASSKEY: "Ключ доступу"}
+# Second factors (ZITADEL's authentication methods besides a password, a passkey and IdPs).
+MFA_LABELS = {
+    "AUTHENTICATION_METHOD_TYPE_TOTP": "Застосунок-автентифікатор",
+    "AUTHENTICATION_METHOD_TYPE_U2F": "Ключ безпеки",
+    "AUTHENTICATION_METHOD_TYPE_OTP_SMS": "Код в SMS",
+    "AUTHENTICATION_METHOD_TYPE_OTP_EMAIL": "Код на пошту",
+}
+# Administrative roles (memberships) as the roles section names them; others show their key.
+ADMIN_ROLE_LABELS = {
+    "IAM_OWNER": "Адміністратор id.voronin.app",
+    "IAM_OWNER_VIEWER": "Перегляд id.voronin.app",
+    "ORG_OWNER": "Власник організації voronin.app",
+    "ORG_USER_MANAGER": "Керування користувачами",
+    "PROJECT_OWNER": "Власник проєкту",
+}
+CONSOLE = "/ui/console"
+# The console's own project: its role `console` (id-configure) is plumbing, not a role to show.
+CONSOLE_PROJECT = "ZITADEL"
+# ZITADEL's error when the current password is wrong (SetPassword with currentPassword).
+WRONG_PASSWORD = "COMMAND-3M0fs"
 # The brand's order of providers (Google first); other kinds go after, a password or passkey last.
 ORDER = ("google", "telegram", "discord")
 MONTHS = ("січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня",
@@ -227,11 +254,67 @@ def methods(user: User, idps: Idps) -> list[dict[str, Any]]:
 
 
 def method_rows(user: User, idps: Idps) -> list[dict[str, Any]]:
-    """The account page's MethodRows: every provider of this instance, linked or not, Google first."""
+    """The linked-accounts MethodRows: every provider of this instance, linked or not, Google first.
+
+    A password and passkeys are not here: they are in the section «Пароль та безпека»."""
     linked = {item.idp_id for item in user.links}
     offers = [{"kind": p.kind, "label": p.label, "name": "", "linked": False}
               for idp_id, p in idps.by_id.items() if idp_id not in linked]  # fmt: skip
-    return sorted(methods(user, idps) + offers, key=_order)
+    return sorted([m for m in methods(user, idps) if m["kind"] != "key"] + offers, key=_order)
+
+
+def is_admin(user: User) -> bool:
+    """An admin: a person with any membership (instance, org or project). Only admins see the
+    console, passkeys and two-factor, and the administration section."""
+    return user.is_member and not user.machine
+
+
+def security(user: User) -> dict[str, Any] | None:
+    """The section «Пароль та безпека»: only for an account with a password (the owner, people
+    made in the console). Google and Telegram accounts have none and don't see it. Passkeys and
+    two-factor are shown to admins only, for now (docs/accounts.md, "Not yet")."""
+    if PASSWORD not in user.methods:
+        return None
+    admin = is_admin(user)
+    return {
+        "passkey": admin and PASSKEY in user.methods,
+        "mfa": [label for method, label in MFA_LABELS.items() if method in user.methods] if admin else [],
+        "admin": admin,
+    }
+
+
+def role_rows(user: User, grants: list[tuple[str, list[str]]]) -> list[dict[str, Any]]:
+    """Read only: the person's roles per service, then (admins) the administrative roles."""
+    rows = [{"service": project, "roles": roles, "keys": True} for project, roles in grants
+            if roles and project != CONSOLE_PROJECT]  # fmt: skip
+    admin = [ADMIN_ROLE_LABELS.get(role, role) for role in user.admin_roles]
+    if admin and not user.machine:
+        rows.append({"service": "id.voronin.app", "roles": admin, "keys": False})
+    return rows
+
+
+def password_problems(new: str, repeat: str, rules: dict[str, Any]) -> list[str]:
+    """What is wrong with a new password, by the instance's complexity policy, in plain words."""
+    length = int(rules.get("minLength") or 8)
+    problems = [f"щонайменше {length} символів"] if len(new) < length else []
+    checks = (("requiresUppercase", str.isupper, "велика літера"), ("requiresLowercase", str.islower, "мала літера"),
+              ("requiresNumber", str.isdigit, "цифра"))  # fmt: skip
+    problems += [what for flag, test, what in checks if rules.get(flag) and not any(map(test, new))]
+    if rules.get("requiresSymbol") and all(c.isalnum() for c in new):
+        problems.append("символ, не літера й не цифра")
+    if new != repeat:
+        problems.append("повтор збігається з новим паролем")
+    return problems
+
+
+def rules_hint(rules: dict[str, Any]) -> str:
+    """The policy as one line under the field: «Щонайменше 8 символів: великі й малі літери, цифра, символ.»"""
+    cases = (("requiresUppercase", "великі"), ("requiresLowercase", "малі"))
+    letters = [what for flag, what in cases if rules.get(flag)]
+    extra = [f"{' й '.join(letters)} літери"] if letters else []
+    extra += [what for flag, what in (("requiresNumber", "цифра"), ("requiresSymbol", "символ")) if rules.get(flag)]
+    text = f"Щонайменше {int(rules.get('minLength') or 8)} символів"
+    return f"{text}: {', '.join(extra)}." if extra else f"{text}."
 
 
 def card(user: User, idps: Idps) -> dict[str, Any]:
@@ -260,19 +343,91 @@ def account(request: Request, ctx: Ctx, done: str = "") -> Response:
         raise
     if not user.active:
         return drop_session(message("Цей акаунт об'єднано з іншим або вимкнено", "Увійдіть ще раз.", login=True))
+    tone, title, text = NOTICES.get(done, ("", "", ""))
+    return account_page(ctx, session, user, notice={"tone": tone, "title": title, "text": text} if title else None)
+
+
+def account_page(ctx: Context, session: dict[str, Any], user: User, *,  # noqa: PLR0913
+                 notice: dict[str, str] | None = None,
+                 password_errors: dict[str, str] | None = None, status: int = 200) -> HTMLResponse:  # fmt: skip
     # Every provider of this instance: a linked one shows as linked (with whose it is), not as an offer.
     rows = method_rows(user, ctx.idps)
-    tone, title, text = NOTICES.get(done, ("", "", ""))
-    notice = {"tone": tone, "title": title, "text": text} if title else None
-    return page("account.html", user=card(user, ctx.idps), rows=rows, can_link=any(not r["linked"] for r in rows),
+    secure = security(user)
+    return page("account.html", status=status, user=card(user, ctx.idps), rows=rows,
+                can_link=any(not r["linked"] for r in rows), security=secure,
+                rules=rules_hint(ctx.api.password_rules()) if secure else "", password_errors=password_errors or {},
+                roles=role_rows(user, ctx.api.roles(user.id)), admin=is_admin(user), console=f"{CONSOLE}/",
                 notice=notice, csrf=session["csrf"])  # fmt: skip
+
+
+@router.post("/account/password")
+def change_password(request: Request, ctx: Ctx, csrf: Annotated[str, Form()],  # noqa: PLR0913, PLR0917
+                    current: Annotated[str, Form()] = "", new: Annotated[str, Form()] = "",
+                    repeat: Annotated[str, Form()] = "") -> Response:  # fmt: skip
+    if ctx is None:
+        return not_configured()
+    session = read_session(request, ctx)
+    if session is None:
+        return to_login()
+    if not post_allowed(request, session, csrf):
+        return message("Запит відхилено", "Оновіть сторінку й спробуйте ще раз.", status=403, back=True)
+    user = ctx.api.user(session["sub"])
+    if PASSWORD not in user.methods:
+        return message("У цього акаунта немає пароля", "Він входить через Google чи Telegram.", status=400,
+                       back=True)  # fmt: skip
+    errors = {}
+    if not current:
+        errors["current"] = "Введіть поточний пароль."
+    problems = password_problems(new, repeat, ctx.api.password_rules())
+    if problems:
+        errors["new"] = "Потрібно: " + "; ".join(problems) + "."
+    if not errors:
+        try:
+            ctx.api.set_password(user.id, current, new)
+        except ZitadelError as exc:
+            if WRONG_PASSWORD in exc.message:
+                errors["current"] = "Поточний пароль неправильний."
+            else:
+                log.warning("account %s: password not changed: %s", user.id, exc)
+                errors["new"] = "ZITADEL не прийняв цей пароль. Спробуйте інший."
+        else:
+            log.info("account %s: password changed", user.id)
+            return redirect("/account?done=password#security")
+    return account_page(ctx, session, user, password_errors=errors, status=400)
+
+
+def gate_target(request: Request) -> str:
+    """The console page Caddy asks about (X-Forwarded-Uri), only inside the console."""
+    uri = request.headers.get("x-forwarded-uri", "")
+    return uri if uri.startswith(f"{CONSOLE}/") and "\\" not in uri else f"{CONSOLE}/"
+
+
+@router.get("/account/gate/console")
+def console_gate(request: Request, ctx: Ctx) -> Response:
+    """Caddy's forward_auth before /ui/console (deploy/site.caddy): 2xx lets the request through.
+
+    Only pages are checked (Sec-Fetch-Dest: document, or no such header): the console's scripts are
+    ZITADEL's public code, and its data needs a token, which ZITADEL gives only to admins (the role
+    `console` on the project ZITADEL with projectRoleCheck, id-configure). Not signed in: the page's
+    sign-in, then back. Signed in as someone else: a page saying the console is for the admin."""
+    if request.headers.get("sec-fetch-dest", "document") != "document":
+        return Response(status_code=204)
+    if ctx is None:
+        return not_configured()
+    session = read_session(request, ctx)
+    if session is None or "admin" not in session:
+        return to_login(gate_target(request))
+    if session["admin"]:
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+    return message("Консоль доступна лише адміністратору", "Ваш акаунт, способи входу й ролі на сторінці акаунта.",
+                   status=403, tone="warn", back=True)  # fmt: skip
 
 
 @router.get("/account/login")
 def login(ctx: Ctx, next: str = "/account", fresh: str = "") -> Response:
     if ctx is None:
         return not_configured()
-    if not next.startswith("/account") or next.startswith("//"):
+    if not next.startswith(("/account", f"{CONSOLE}/")) or next.startswith("//") or "\\" in next:
         next = "/account"
     state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
     response = redirect(ctx.oidc.authorize_url(state=state, nonce=nonce, verifier=verifier, fresh=bool(fresh)))
@@ -297,6 +452,11 @@ async def callback(request: Request, ctx: Ctx, code: str = "", state: str = "") 
     old = read_session(request, ctx)
     session = {"sub": claims["sub"], "auth_time": int(claims.get("auth_time") or now()),
                "csrf": secrets.token_urlsafe(24), "id_token": id_token}  # fmt: skip
+    try:  # for the console gate: an admin for the hour this cookie lives
+        session["admin"] = is_admin(await run_in_threadpool(ctx.api.user, claims["sub"]))
+    except ZitadelError as exc:
+        log.warning("account sign-in: admin check failed: %s", exc)
+        session["admin"] = False
     if old and old.get("sub") == session["sub"] and old.get("merge"):
         session["merge"] = old["merge"]  # signing in again to confirm a merge keeps it
     response = save_session(redirect(pending.get("next") or "/account"), ctx, session)

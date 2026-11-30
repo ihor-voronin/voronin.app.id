@@ -26,6 +26,11 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
   "account" (the account page, docs/accounts.md) and "dnd-web" (dnd.voronin.app, with
   back-channel logout); every client id is in the report;
 - the machine user "id-account" with ORG_USER_MANAGER on the org and a PAT;
+- the console for admins only: the role "console" on the project ZITADEL (the console's own
+  project), granted to every human instance member, and projectRoleCheck on that project, so
+  ZITADEL gives the console a token only to them. A new admin needs this run again. With no human
+  instance member the check stays off (it would lock everyone out). id-bridge's gate in front of
+  /ui/console (deploy/site.caddy) is the friendly half of it;
 - the instance branding (label policy) in the colours of the voronin.app brand «Сигнал», dark
   in both of ZITADEL's variants (BRANDING; values from ihor-voronin/voronin.app.brand tokens/tokens.json), the ZITADEL
   watermark off, activated; the logo and the icon (deploy/branding/) uploaded when the active
@@ -410,6 +415,51 @@ def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
     return z.call("POST", f"/management/v1/users/{user_id}/pats", {})["token"]
 
 
+CONSOLE_PROJECT, CONSOLE_ROLE = "ZITADEL", "console"
+# The fields UpdateProjectRequest takes: a PUT replaces them all.
+PROJECT_FIELDS = ("name", "projectRoleAssertion", "projectRoleCheck", "hasProjectCheck", "privateLabelingSetting")
+
+
+def _grant_console(z: Zitadel, project_id: str, user_id: str, report: list[str]) -> None:
+    query = {"queries": [{"userIdQuery": {"userId": user_id}}, {"projectIdQuery": {"projectId": project_id}}]}
+    grants = z.call("POST", "/management/v1/users/grants/_search", query).get("result", [])
+    if not grants:
+        z.call("POST", f"/management/v1/users/{user_id}/grants", {"projectId": project_id, "roleKeys": [CONSOLE_ROLE]})
+    elif CONSOLE_ROLE not in grants[0].get("roleKeys", []):
+        keys = sorted({*grants[0].get("roleKeys", []), CONSOLE_ROLE})
+        z.call("PUT", f"/management/v1/users/{user_id}/grants/{grants[0]['id']}", {"roleKeys": keys})
+    else:
+        return
+    report.append(f"console: role {CONSOLE_ROLE} granted to admin {user_id}")
+
+
+def _console_access(z: Zitadel, report: list[str]) -> None:
+    """Only instance members (humans) get a token for the console: role, grants, projectRoleCheck."""
+    query = {"queries": [{"nameQuery": {"name": CONSOLE_PROJECT, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+    project = next(iter(z.call("POST", "/management/v1/projects/_search", query).get("result", [])), None)
+    if project is None:
+        report.append(f"console: project {CONSOLE_PROJECT} not found, left alone")
+        return
+    project_id = project["id"]
+    roles = z.call("POST", f"/management/v1/projects/{project_id}/roles/_search").get("result", [])
+    if not any(r.get("key") == CONSOLE_ROLE for r in roles):
+        role = {"roleKey": CONSOLE_ROLE, "displayName": "Консоль ZITADEL"}
+        z.call("POST", f"/management/v1/projects/{project_id}/roles", role)
+        report.append(f"console: role {CONSOLE_ROLE} created")
+    members = z.call("POST", "/admin/v1/members/_search").get("result", [])
+    admins = [m["userId"] for m in members if m.get("userType") == "TYPE_HUMAN"]
+    for user_id in admins:
+        _grant_console(z, project_id, user_id, report)
+    if not admins:
+        report.append("console: no human instance member, the role check stays off")
+        return
+    current = z.call("GET", f"/management/v1/projects/{project_id}").get("project", {})
+    if not current.get("projectRoleCheck"):  # ZITADEL leaves `false` out of its answers
+        keep = {k: current[k] for k in PROJECT_FIELDS if k in current}
+        z.call("PUT", f"/management/v1/projects/{project_id}", keep | {"projectRoleCheck": True})
+        report.append("console: only admins (projectRoleCheck on)")
+
+
 def _login_policy(z: Zitadel, report: list[str]) -> None:
     """No self-registration on the default login policy; everything else as it is."""
     active = z.call("GET", "/admin/v1/policies/login").get("policy", {})
@@ -455,6 +505,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     pat = _account_user(z, bool(current.get("ID_ACCOUNT_PAT")), report)
     keys["ID_ACCOUNT_PAT"] = pat or current["ID_ACCOUNT_PAT"]
     keys["ID_ACCOUNT_COOKIE_KEY"] = current.get("ID_ACCOUNT_COOKIE_KEY") or secrets.token_urlsafe(32)
+    _console_access(z, report)
     _branding(z, report)
     if write_keys(prod_env, keys):
         report.append(f"{prod_env}: id-bridge settings written; commit and deploy")

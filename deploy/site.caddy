@@ -53,7 +53,21 @@ id.voronin.app {
 		reverse_proxy h2c://id-zitadel:8080
 	}
 
-	# Everything else: OIDC, the APIs (gRPC and REST), the console.
+	# The bare name is the person's page; ZITADEL itself would send everyone to its console.
+	redir / /account 302
+
+	# The console only for admins. id-bridge decides before every page of it: an admin's signed
+	# account-page cookie lets it through; no cookie: the account page's sign-in, then back; anyone
+	# else: a page saying the console is for the admin. The console's data needs a token that ZITADEL
+	# gives only to admins anyway (the role `console` with projectRoleCheck, id-configure).
+	handle /ui/console* {
+		forward_auth id-bridge:8000 {
+			uri /account/gate/console
+		}
+		reverse_proxy h2c://id-zitadel:8080
+	}
+
+	# Everything else: OIDC and the APIs (gRPC and REST).
 	handle {
 		reverse_proxy h2c://id-zitadel:8080
 	}

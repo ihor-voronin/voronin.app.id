@@ -68,6 +68,30 @@
                           align-items: center; row-gap: var(--space-2); }
     .vo-method > .vo-idp-logo { align-self: start; margin-top: 1px; }
   }
+  /* The account page's sections (interim styles until voronin.app.brand ships vo-section, vo-field, vo-tag). */
+  h3 { margin: 0 0 var(--space-2); font: 600 16px/22px var(--font-sans); }
+  .sections-nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-5);
+                  padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+  .sections-nav a { display: inline-block; padding: var(--space-2) 0; color: var(--ink-muted); text-decoration: none; }
+  .sections-nav a:hover { color: var(--ink); text-decoration: underline; }
+  .section { scroll-margin-top: var(--space-5); }
+  .subsection { margin-top: var(--space-5); }
+  .subsection > p + p { margin-top: var(--space-2); }
+  .password-form + .methods { margin-top: var(--space-4); }
+  .field { margin-top: var(--space-4); max-width: 360px; }
+  .field label { display: block; margin-bottom: var(--space-1); font-weight: 500; }
+  .field input { width: 100%; height: var(--control-height); padding: 0 var(--space-3); color: var(--ink); background: var(--bg);
+                 border: 1px solid var(--field-line); border-radius: var(--radius-md); font: inherit; }
+  .field input:focus-visible { border-color: var(--accent); }
+  .field-hint, .field-message { margin-top: var(--space-1); font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+  .field-error input { border-color: var(--danger); }
+  .field-error .field-message { color: var(--danger); }
+  .methods .role-row { display: block; }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+  .tag { padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-raised);
+         font: 500 12px/18px var(--font-mono); color: var(--ink); }
+  .tag-label { font: 500 13px/18px var(--font-sans); }
+  .password-form > .vo-notice { margin-top: var(--space-3); }
   .page > .vo-footer { margin-top: var(--space-8); padding-left: 0; padding-right: 0; }
   @media (max-width: 420px) {
     .page { padding-top: var(--space-5); }
