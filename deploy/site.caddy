@@ -79,8 +79,8 @@ Disallow: /
 
 	# The console only for admins. id-bridge decides before every page of it: an admin's signed
 	# account-page cookie lets it through; no cookie: the account page's sign-in, then back; anyone
-	# else: a page saying the console is for the admin. The console's data needs a token that ZITADEL
-	# gives only to admins anyway (the role `console` with projectRoleCheck, id-configure).
+	# else: a page saying the console is for the admin. What the console can read or change is
+	# ZITADEL's own permission check (memberships); this gate keeps everyone else off its pages.
 	handle /ui/console* {
 		forward_auth id-bridge:8000 {
 			uri /account/gate/console
