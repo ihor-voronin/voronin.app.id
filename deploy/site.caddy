@@ -42,6 +42,15 @@ Disallow: /
 	@login_accounts path /ui/v2/login/accounts /ui/v2/login/accounts/*
 	redir @login_accounts /ui/v2/login/loginname?{query} 302
 
+	# Login v2's stylesheets carry our patches (deploy/login/*.css) but keep Next.js's file names and
+	# its year-long `immutable`: a browser would keep an old patch. They're revalidated instead.
+	@login_css path /ui/v2/login/_next/static/chunks/*.css
+	handle @login_css {
+		reverse_proxy id-login:3000 {
+			header_down Cache-Control "no-cache"
+		}
+	}
+
 	# Login v2 (Next.js).
 	handle /ui/v2/login* {
 		reverse_proxy id-login:3000
