@@ -116,8 +116,9 @@ def test_privacy_page_covers_the_familys_analytics_and_errors(client):
     assert "реклами чи аналітики" not in text and "не потрапляють в аналітику" in text
     # Enhanced measurement (voronin.app.brand #17): what GA4 gets, said plainly.
     flat = " ".join(text.split())
-    for words in ("адресу сторінки (без параметрів)", "модель пристрою", "прокручування", "без їхнього вмісту",
-                  "текст пошуку на сайті (до 100 знаків, без схожих на email чи телефон)", "чи вміст форм"):  # fmt: skip
+    search = "текст пошуку на сайті (до 100 знаків, без схожих на email чи телефон)"
+    for words in ("адресу сторінки (без параметрів)", "модель пристрою", "прокручування", "без їхнього вмісту", search,
+                  "чи вміст форм"):  # fmt: skip
         assert words in flat, words
 
 
