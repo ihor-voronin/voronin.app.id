@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from id_bridge.configure import Settings, Zitadel, configure, write_keys
+from id_bridge.configure import LOGIN_POLICY_FIELDS, Settings, Zitadel, configure, write_keys
 
 SECRETS = {"tg-secret-value", "google-secret-value", "admin-pat-value", "discord-secret-value", "account-pat-1"}
 
@@ -28,6 +28,13 @@ class FakeZitadel:
         self.pats = 0
         self.label_active: dict = {"primaryColor": "#5469d4", "hideLoginNameSuffix": True}
         self.label_preview: dict = dict(self.label_active)
+        # As ZITADEL v4.20.0 answers it for a new instance (false flags left out).
+        self.login_policy: dict = {
+            "allowUsernamePassword": True, "allowRegister": True, "allowExternalIdp": True,
+            "passwordlessType": "PASSWORDLESS_TYPE_ALLOWED", "isDefault": True,
+            "passwordCheckLifetime": "864000s", "secondFactors": ["SECOND_FACTOR_TYPE_OTP"],
+            "idps": [], "allowDomainDiscovery": True,
+        }  # fmt: skip
         self.uploads: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911, PLR0912 - one branch per endpoint
@@ -55,7 +62,7 @@ class FakeZitadel:
         if (method, path) == ("POST", "/admin/v1/policies/label/_activate"):
             self.label_active = dict(self.label_preview)
             return httpx.Response(200, json={})
-        answer = self._account(method, path, body)
+        answer = self._account(method, path, body) or self._login_policy(method, path, body)
         if answer is not None:
             return answer
         if (method, path) == ("POST", "/admin/v1/idps/templates/_search"):
@@ -103,6 +110,19 @@ class FakeZitadel:
             self.executions = [e for e in self.executions if e["condition"] != body["condition"]] + [body]
             return httpx.Response(200, json={})
         return httpx.Response(404, json={"message": f"unexpected {method} {path}"})
+
+    def _login_policy(self, method: str, path: str, body: dict) -> httpx.Response | None:
+        if (method, path) == ("GET", "/admin/v1/policies/login"):
+            return httpx.Response(200, json={"policy": self.login_policy})
+        if (method, path) == ("PUT", "/admin/v1/policies/login"):
+            # The whole policy is replaced: a flag left out becomes false.
+            unknown = set(body) - set(LOGIN_POLICY_FIELDS)
+            if unknown:
+                return httpx.Response(400, json={"message": f"unknown fields {sorted(unknown)}"})
+            kept = {k: self.login_policy[k] for k in ("isDefault", "secondFactors", "idps") if k in self.login_policy}
+            self.login_policy = kept | {k: v for k, v in body.items() if v is not False}
+            return httpx.Response(200, json={})
+        return None
 
     def _account(self, method: str, path: str, body: dict) -> httpx.Response | None:  # noqa: PLR0911
         if (method, path) == ("POST", "/management/v1/projects/_search"):
@@ -415,6 +435,20 @@ def test_session_target_created_async_and_replaced_if_it_was_a_call(fake, zitade
     assert new["id"] != old["id"] and new["restAsync"] == {}
     assert "target bridge-session: recreated (new signing key)" in report
     assert f"ID_BRIDGE_KEY_SESSION={new['signingKey']}" in prod.read_text(encoding="utf-8").splitlines()
+
+
+def test_self_registration_off_rest_kept(fake, zitadel, tmp_path: Path):
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    policy = fake.login_policy
+    assert not policy.get("allowRegister")
+    # Password sign-in (the admin), IdPs and the rest of the policy stay as they were.
+    assert policy["allowUsernamePassword"] is True and policy["allowExternalIdp"] is True
+    assert policy["passwordlessType"] == "PASSWORDLESS_TYPE_ALLOWED"
+    assert policy["passwordCheckLifetime"] == "864000s" and policy["allowDomainDiscovery"] is True
+    assert "login policy: self-registration off (new people only through an IdP)" in report
+    fake.writes.clear()
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert ("PUT", "/admin/v1/policies/login") not in fake.writes
 
 
 def test_branding_colours_assets_and_activation(fake, zitadel, tmp_path: Path):
