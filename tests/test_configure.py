@@ -22,6 +22,9 @@ class FakeZitadel:
         self.executions: list[dict] = []
         self.writes: list[tuple[str, str]] = []
         self.projects: dict[str, str] = {"1": "ZITADEL"}  # id -> name; every instance has the console's project
+        self.project_flags: dict[str, dict] = {}
+        self.project_roles: dict[str, list[str]] = {}
+        self.user_grants: dict[tuple[str, str], dict] = {}  # (user, project) -> {"id", "roleKeys"}
         self.apps: dict[str, dict] = {}  # app id -> {"name", "project", "oidcConfig"}
         self.machines: dict[str, str] = {}  # id -> user name
         self.members: dict[str, list[str]] = {}
@@ -62,7 +65,8 @@ class FakeZitadel:
         if (method, path) == ("POST", "/admin/v1/policies/label/_activate"):
             self.label_active = dict(self.label_preview)
             return httpx.Response(200, json={})
-        answer = self._account(method, path, body) or self._login_policy(method, path, body)
+        answer = (self._account(method, path, body) or self._login_policy(method, path, body)
+                  or self._roles(method, path, body))  # fmt: skip
         if answer is not None:
             return answer
         if (method, path) == ("POST", "/admin/v1/idps/templates/_search"):
@@ -111,6 +115,33 @@ class FakeZitadel:
             return httpx.Response(200, json={})
         return httpx.Response(404, json={"message": f"unexpected {method} {path}"})
 
+    def _roles(self, method: str, path: str, body: dict) -> httpx.Response | None:  # noqa: PLR0911
+        parts = path.split("/")
+        if method == "POST" and path.endswith("/roles/_search"):
+            keys = self.project_roles.get(parts[4], [])
+            return httpx.Response(200, json={"result": [{"key": k} for k in keys]} if keys else {})
+        if method == "POST" and path.startswith("/management/v1/projects/") and path.endswith("/roles"):
+            self.project_roles.setdefault(parts[4], []).append(body["roleKey"])
+            return httpx.Response(200, json={})
+        if (method, path) == ("POST", "/management/v1/users/grants/_search"):
+            user = body["queries"][0]["userIdQuery"]["userId"]
+            grant = self.user_grants.get((user, body["queries"][1]["projectIdQuery"]["projectId"]))
+            return httpx.Response(200, json={"result": [grant]} if grant else {})
+        if method == "POST" and path.startswith("/management/v1/users/") and path.endswith("/grants"):
+            if not set(body["roleKeys"]) <= set(self.project_roles.get(body["projectId"], [])):
+                return httpx.Response(400, json={"message": "role not found"})
+            self.user_grants[(parts[4], body["projectId"])] = {"id": next(self.ids), "roleKeys": body["roleKeys"]}
+            return httpx.Response(200, json={})
+        if method == "GET" and path.startswith("/management/v1/projects/") and len(parts) == 5:
+            flags = {k: v for k, v in self.project_flags.get(parts[4], {}).items() if v is not False}
+            return httpx.Response(200, json={"project": {"id": parts[4], "name": self.projects[parts[4]], **flags}})
+        if method == "PUT" and path.startswith("/management/v1/projects/") and len(parts) == 5:
+            self.project_flags[parts[4]] = body
+            return httpx.Response(200, json={})
+        if method == "POST" and path.endswith("/oidc_config/_generate_client_secret"):
+            return httpx.Response(200, json={"clientSecret": f"new-secret-{parts[6]}"})
+        return None
+
     def _login_policy(self, method: str, path: str, body: dict) -> httpx.Response | None:
         if (method, path) == ("GET", "/admin/v1/policies/login"):
             return httpx.Response(200, json={"policy": self.login_policy})
@@ -147,7 +178,10 @@ class FakeZitadel:
             app_id = next(self.ids)
             config = {k: v for k, v in body.items() if k != "name"} | {"clientId": f"client-{app_id}"}
             self.apps[app_id] = {"name": body["name"], "project": path.split("/")[4], "oidcConfig": config}
-            return httpx.Response(200, json={"appId": app_id, "clientId": f"client-{app_id}"})
+            answer = {"appId": app_id, "clientId": f"client-{app_id}"}
+            if body.get("authMethodType") == "OIDC_AUTH_METHOD_TYPE_BASIC":
+                answer["clientSecret"] = f"secret-{app_id}"
+            return httpx.Response(200, json=answer)
         if method == "PUT" and path.endswith("/oidc_config"):
             self.apps[path.split("/")[6]]["oidcConfig"].update(body)
             return httpx.Response(200, json={})
@@ -201,6 +235,16 @@ SETTINGS = Settings(
     google_client_id="google-id.apps.googleusercontent.com",
     google_client_secret="google-secret-value",
 )
+
+
+@pytest.fixture(autouse=True)
+def away_from_real_files(tmp_path, monkeypatch):
+    """id-configure writes some secrets next to its checkout (../voronin.app.stats/...): tests run
+    in an empty directory, so they never touch the real ones."""
+    work = tmp_path / "work" / "voronin.app.id"
+    work.mkdir(parents=True)
+    monkeypatch.chdir(work)
+    return work
 
 
 @pytest.fixture(autouse=True)
@@ -521,3 +565,40 @@ def test_backchannel_logout_waits_for_the_dns(fake, zitadel, tmp_path: Path, mon
     configure(zitadel, SETTINGS, tmp_path / "prod.env")
     homebrew = next(a for a in fake.apps.values() if a["name"] == "homebrew-web")["oidcConfig"]
     assert homebrew["backChannelLogoutUri"] == "https://homebrew.voronin.app/api/v1/auth/backchannel-logout"
+
+
+def test_grafana_gets_a_secret_written_to_stats_and_its_admin_role(fake, zitadel, tmp_path: Path):
+    stats_env = Path("../voronin.app.stats/deploy/secrets/prod.env")
+    stats_env.parent.mkdir(parents=True)
+    stats_env.write_text("# stats\nSTATS_OIDC_CLIENT_ID=\nSTATS_OIDC_CLIENT_SECRET=\nOTHER=1\n", encoding="utf-8")
+    settings = dataclasses.replace(SETTINGS, env={"ID_STATS_ADMINS": "owner-1, ihor-2"})
+    report = configure(zitadel, settings, tmp_path / "prod.env")
+    project = next(i for i, name in fake.projects.items() if name == "stats.voronin.app")
+    app_id, app = next((i, a) for i, a in fake.apps.items() if a["name"] == "grafana")
+    assert app["oidcConfig"]["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_BASIC"
+    assert app["oidcConfig"]["idTokenRoleAssertion"] is True
+    assert app["oidcConfig"]["redirectUris"] == ["https://stats.voronin.app/login/generic_oauth"]
+    assert fake.project_roles[project] == ["admin"]
+    assert fake.project_flags[project]["projectRoleAssertion"] is True
+    assert "projectRoleCheck" not in fake.project_flags[project]  # never: Grafana checks the role itself
+    assert fake.user_grants[("owner-1", project)]["roleKeys"] == ["admin"]
+    assert fake.user_grants[("ihor-2", project)]["roleKeys"] == ["admin"]
+    written = stats_env.read_text(encoding="utf-8")
+    assert (
+        f"STATS_OIDC_CLIENT_ID=client-{app_id}" in written and f"STATS_OIDC_CLIENT_SECRET=secret-{app_id}" in written
+    )
+    assert written.startswith("# stats\n") and "OTHER=1" in written
+    assert all(f"secret-{app_id}" not in line for line in report)  # never printed
+    # A lost secret gets a new one; one that is there stays.
+    stats_env.write_text(f"STATS_OIDC_CLIENT_ID=client-{app_id}\nSTATS_OIDC_CLIENT_SECRET=\n", encoding="utf-8")
+    configure(zitadel, settings, tmp_path / "prod.env")
+    assert f"STATS_OIDC_CLIENT_SECRET=new-secret-{app_id}" in stats_env.read_text(encoding="utf-8")
+    fake.writes.clear()
+    configure(zitadel, settings, tmp_path / "prod.env")
+    assert not any("grants" in path or "_generate_client_secret" in path for _, path in fake.writes)
+
+
+def test_grafana_skipped_without_the_stats_checkout(fake, zitadel, tmp_path: Path):
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert not any(a["name"] == "grafana" for a in fake.apps.values())
+    assert any("app grafana: skipped" in line for line in report)

@@ -45,6 +45,7 @@ import secrets
 import socket
 import sys
 from dataclasses import dataclass
+from dataclasses import field as dc_field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -115,6 +116,7 @@ class Settings:
     google_client_secret: str
     discord_client_id: str = ""
     discord_client_secret: str = ""
+    env: dict[str, str] = dc_field(default_factory=dict)  # all of configure.env, for per-client options
 
     @property
     def bridge_url(self) -> str:
@@ -141,7 +143,7 @@ class Settings:
         if any(discord) and not all(discord):
             raise SystemExit("id-configure: Discord needs both ID_DISCORD_CLIENT_ID and ID_DISCORD_CLIENT_SECRET")
         values = {field: env[variable] for field, variable in names.items()}
-        return cls(**values, discord_client_id=discord[0], discord_client_secret=discord[1])
+        return cls(**values, discord_client_id=discord[0], discord_client_secret=discord[1], env=dict(env))
 
 
 class ApiError(RuntimeError):
@@ -243,9 +245,14 @@ ACCOUNT_USER = "id-account"
 class ClientApp:
     """A site that signs in through id.voronin.app: one ZITADEL project with one OIDC app.
 
-    Every client is a web app with code + PKCE and no secret (its tokens never leave its own
-    server, and there is no secret to hand over or rotate). A new site (lol, homebrew, media) is
-    a row in CLIENTS.
+    A client is a web app with code + PKCE and no secret (its tokens never leave its own server,
+    and there is no secret to hand over or rotate). A new site (lol, homebrew, media) is a row in
+    CLIENTS. A tool that insists on a secret (Grafana) gets one (`secret_to`): ZITADEL shows it
+    only once, so id-configure writes it straight into that site's own git-crypt env file.
+    A client with `roles` gets them as a project with role assertion (roles in the id_token and
+    at /userinfo, `urn:zitadel:iam:org:project:roles`), and the users listed in configure.env under
+    `grant_env` get every one of them. Who may in is the site's own check of that claim: ZITADEL's
+    projectRoleCheck stays off (docs/accounts.md says why).
     """
 
     project: str
@@ -255,6 +262,9 @@ class ClientApp:
     backchannel_logout_uri: str = ""
     env: str = ""  # where id-bridge needs the client id (prod.env), "" for none
     service: str = ""  # its slug in voronin.app.brand projects.json: listed in «Сервіси» on /account
+    secret_to: tuple[str, str, str] = ()  # (env file, client id variable, secret variable)
+    roles: tuple[tuple[str, str], ...] = ()  # (key, display name)
+    grant_env: str = ""  # configure.env variable: user ids (comma) who get every role
 
     def config(self) -> dict[str, Any]:
         config: dict[str, Any] = {
@@ -262,7 +272,7 @@ class ClientApp:
             "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
             "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
             "appType": "OIDC_APP_TYPE_WEB",
-            "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
+            "authMethodType": "OIDC_AUTH_METHOD_TYPE_BASIC" if self.secret_to else "OIDC_AUTH_METHOD_TYPE_NONE",
             "postLogoutRedirectUris": list(self.post_logout_uris),
             "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
             # The profile claims and our own (telegram_id, merged_subs from preuserinfo) inside the
@@ -271,7 +281,13 @@ class ClientApp:
         }
         if self.backchannel_logout_uri:
             config["backChannelLogoutUri"] = self.backchannel_logout_uri
+        if self.roles:
+            config["idTokenRoleAssertion"] = True
         return config
+
+
+# voronin.app.stats's own secrets, next to this checkout (id-configure runs from its root).
+STATS_ENV = "../voronin.app.stats/deploy/secrets/prod.env"
 
 
 def clients(base: str) -> tuple[ClientApp, ...]:
@@ -303,6 +319,17 @@ def clients(base: str) -> tuple[ClientApp, ...]:
             ("https://homebrew.voronin.app/",),
             "https://homebrew.voronin.app/api/v1/auth/backchannel-logout",
             service="homebrew",
+        ),
+        # stats.voronin.app (voronin.app.stats): the owner's Grafana. Grafana's Generic OAuth wants a
+        # secret, and lets in only the role `admin` (role_attribute_strict, its own check).
+        ClientApp(
+            "stats.voronin.app",
+            "grafana",
+            ("https://stats.voronin.app/login/generic_oauth",),
+            ("https://stats.voronin.app/login",),
+            secret_to=(STATS_ENV, "STATS_OIDC_CLIENT_ID", "STATS_OIDC_CLIENT_SECRET"),
+            roles=(("admin", "Адміністратор"),),
+            grant_env="ID_STATS_ADMINS",
         ),
     )
 
@@ -387,8 +414,12 @@ def _resolves(url: str) -> bool:
     return True
 
 
-def _ensure_client(z: Zitadel, client: ClientApp, report: list[str]) -> str:
+def _ensure_client(z: Zitadel, client: ClientApp, report: list[str], env: dict[str, str] | None = None) -> str:
     """The client's project and OIDC app, created or brought to `client`. Returns its client id."""
+    secret_file = Path(client.secret_to[0]) if client.secret_to else None
+    if secret_file is not None and not secret_file.exists():
+        report.append(f"app {client.app}: skipped, {secret_file} not found (its secret would be lost)")
+        return ""
     query = {"queries": [{"nameQuery": {"name": client.project, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
     project = next(iter(z.call("POST", "/management/v1/projects/_search", query).get("result", [])), None)
     if project is None:
@@ -404,12 +435,22 @@ def _ensure_client(z: Zitadel, client: ClientApp, report: list[str]) -> str:
         del config["backChannelLogoutUri"]
         report.append(f"app {client.app}: back-channel logout left out until {_host(client.backchannel_logout_uri)} "
                       "resolves; run id-configure again then")  # fmt: skip
+    if client.roles:
+        _ensure_roles(z, project_id, client, (env or {}).get(client.grant_env, ""), report)
     apps = z.call("POST", f"/management/v1/projects/{project_id}/apps/_search").get("result", [])
     app = next((a for a in apps if a.get("name") == client.app), None)
     if app is None:
         created = z.call("POST", f"/management/v1/projects/{project_id}/apps/oidc", {"name": client.app, **config})
         report.append(f"app {client.app}: created, client id {created['clientId']}")
+        if secret_file is not None:
+            _write_secret(secret_file, client, created["clientId"], created["clientSecret"], report)
         return created["clientId"]
+    if secret_file is not None and not read_env_file(secret_file).get(client.secret_to[2]):
+        # The secret is shown only once: a lost one is replaced by a new one.
+        secret = z.call(
+            "POST", f"/management/v1/projects/{project_id}/apps/{app['id']}/oidc_config/_generate_client_secret"
+        )
+        _write_secret(secret_file, client, app["oidcConfig"]["clientId"], secret["clientSecret"], report)
     current = app.get("oidcConfig") or {}
     # ZITADEL leaves enum values that are the default (WEB, BEARER) out of its answers.
     defaults = {"appType": "OIDC_APP_TYPE_WEB", "accessTokenType": "OIDC_TOKEN_TYPE_BEARER"}
@@ -419,6 +460,46 @@ def _ensure_client(z: Zitadel, client: ClientApp, report: list[str]) -> str:
     else:
         report.append(f"app {client.app}: unchanged, client id {current['clientId']}")
     return current["clientId"]
+
+
+PROJECT_FIELDS = ("name", "projectRoleAssertion", "projectRoleCheck", "hasProjectCheck", "privateLabelingSetting")
+
+
+def _ensure_roles(z: Zitadel, project_id: str, client: ClientApp, users: str, report: list[str]) -> None:
+    """The client's roles, asserted into tokens, and granted (all of them) to `users`."""
+    have = {
+        r.get("key") for r in z.call("POST", f"/management/v1/projects/{project_id}/roles/_search").get("result", [])
+    }
+    for key, name in client.roles:
+        if key not in have:
+            z.call("POST", f"/management/v1/projects/{project_id}/roles", {"roleKey": key, "displayName": name})
+            report.append(f"project {client.project}: role {key} created")
+    project = z.call("GET", f"/management/v1/projects/{project_id}").get("project", {})
+    if not project.get("projectRoleAssertion"):  # ZITADEL leaves `false` out of its answers
+        keep = {k: project[k] for k in PROJECT_FIELDS if k in project}
+        z.call("PUT", f"/management/v1/projects/{project_id}", keep | {"projectRoleAssertion": True})
+        report.append(f"project {client.project}: roles in tokens")
+    keys = sorted(key for key, _ in client.roles)
+    for user_id in (u.strip() for u in users.split(",") if u.strip()):
+        query = {"queries": [{"userIdQuery": {"userId": user_id}}, {"projectIdQuery": {"projectId": project_id}}]}
+        grants = z.call("POST", "/management/v1/users/grants/_search", query).get("result", [])
+        if not grants:
+            z.call("POST", f"/management/v1/users/{user_id}/grants", {"projectId": project_id, "roleKeys": keys})
+        elif not set(keys) <= set(grants[0].get("roleKeys", [])):
+            have_keys = set(grants[0].get("roleKeys", []))
+            z.call(
+                "PUT",
+                f"/management/v1/users/{user_id}/grants/{grants[0]['id']}",
+                {"roleKeys": sorted(have_keys | set(keys))},
+            )
+        else:
+            continue
+        report.append(f"project {client.project}: {', '.join(keys)} granted to {user_id}")
+
+
+def _write_secret(path: Path, client: ClientApp, client_id: str, secret: str, report: list[str]) -> None:
+    write_keys(path, {client.secret_to[1]: client_id, client.secret_to[2]: secret})
+    report.append(f"app {client.app}: client id and secret written to {path}; commit there")
 
 
 def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
@@ -488,7 +569,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     keys |= _targets(z, s, report)
     services = {}
     for client in clients(s.zitadel_url.rstrip("/")):
-        client_id = _ensure_client(z, client, report)
+        client_id = _ensure_client(z, client, report, s.env)
         if client.env:
             keys[client.env] = client_id
         if client.service:
