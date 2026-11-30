@@ -679,8 +679,12 @@ def test_signin_card_refuses_a_broken_request(client):
 
 
 def test_signin_card_shows_a_failed_provider(client):
+    from id_bridge.monitoring import SIGN_IN_ERRORS
+
+    before = SIGN_IN_ERRORS.values.get(("google", "idp"), 0)
     body = text(client.get(SIGNIN + "&failed=google"))
     assert "Не вдалося увійти через Google" in body and 'role="alert"' in body
+    assert SIGN_IN_ERRORS.values[("google", "idp")] == before + 1
     assert "Не вдалося" not in text(client.get(SIGNIN + "&failed=<b>"))
 
 

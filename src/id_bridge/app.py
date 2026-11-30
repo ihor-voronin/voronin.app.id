@@ -30,13 +30,14 @@ import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from id_bridge import errors, services
 from id_bridge.account_web import account_context, message, render
 from id_bridge.account_web import router as account_router
 from id_bridge.intent import patch_intent
+from id_bridge.monitoring import IDP_SIGN_INS, SIGN_INS, exposition, init_errors, report
 from id_bridge.providers import Idps
 from id_bridge.signature import SignatureError, verify
 from id_bridge.single_account import close_other_accounts
@@ -52,6 +53,7 @@ app.include_router(account_router)
 @app.exception_handler(ZitadelError)
 async def zitadel_failed(request: Request, exc: ZitadelError) -> HTMLResponse:
     log.error("%s: ZITADEL call failed: %s", request.url.path, exc)
+    report(exc)
     return message("Сервер входу зараз не відповідає", "Спробуйте трохи пізніше.", status=502, back=True)
 
 
@@ -86,7 +88,9 @@ def _patch(payload: dict[str, Any]) -> dict[str, Any]:
     response = payload.get("response") or {}
     idp_id = str((response.get("idpInformation") or {}).get("idpId", ""))
     domain = os.environ.get("ID_SERVICE_EMAIL_DOMAIN") or DEFAULT_EMAIL_DOMAIN
-    return patch_intent(response, email_domain=domain, provider=idps().provider(idp_id))
+    provider = idps().provider(idp_id)
+    IDP_SIGN_INS.inc(provider=provider.kind if provider else "other")
+    return patch_intent(response, email_domain=domain, provider=provider)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -101,6 +105,7 @@ async def _bad_request(request: Request, exc: RequestValidationError) -> Respons
 
 @app.exception_handler(Exception)
 async def _server_error(request: Request, exc: Exception) -> Response:
+    report(exc)
     return errors.server_error(request, exc)
 
 
@@ -156,6 +161,7 @@ async def service_signed_in(request: Request) -> JSONResponse:
         return JSONResponse({"error": "nothing to do"}, status_code=400)
     user, client, at = sign_in
     slug = services.parse_map(os.environ.get("ID_SERVICES", "")).get(client)
+    SIGN_INS.inc(service=slug or "id")  # "id": the account page, the console
     if slug is None:  # the account page itself, or a client that isn't a service
         return JSONResponse({"recorded": False})
     await run_in_threadpool(services.record, ctx.api, user, slug, at)
@@ -220,8 +226,15 @@ async def healthz() -> dict[str, bool]:
     return {"ok": True}
 
 
+@app.get("/metrics")
+async def metrics() -> PlainTextResponse:
+    """Counters for stats.voronin.app (id_bridge.monitoring); reachable inside the edge network only."""
+    return PlainTextResponse(exposition(), media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
 def main() -> None:
     import uvicorn  # noqa: PLC0415 - only the server entry point needs it
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    init_errors()
     uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), access_log=False)

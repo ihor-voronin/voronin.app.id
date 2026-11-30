@@ -36,6 +36,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from id_bridge import accounts, errors, services, signed
 from id_bridge.accounts import LinkDecision, MergeRefused
+from id_bridge.monitoring import SIGN_IN_ERRORS
 from id_bridge.providers import Idps
 from id_bridge.zitadel_api import Link, User, Zitadel, ZitadelError
 
@@ -595,7 +596,10 @@ def signin(request: Request, ctx: Ctx, requestId: str = "", organization: str = 
     query = signin_request(requestId, organization)
     if query is None:
         return broken_signin()
-    return signin_page(request, ctx, query, failed=failed if failed in SIGNIN_PROVIDERS else "")
+    failed = failed if failed in SIGNIN_PROVIDERS else ""
+    if failed:
+        SIGN_IN_ERRORS.inc(provider=failed, stage="idp")
+    return signin_page(request, ctx, query, failed=failed)
 
 
 @router.post("/account/signin")
@@ -618,6 +622,7 @@ def signin_start(request: Request, ctx: Ctx, request_id: Annotated[str, Form()],
         auth_url, _ = ctx.api.start_intent(idp_id, success, failure)
     except ZitadelError as error:
         log.error("sign-in via %s: %s", provider, error)
+        SIGN_IN_ERRORS.inc(provider=provider, stage="start")
         return signin_page(request, ctx, query, failed=provider, status=502)
     return redirect(auth_url)
 

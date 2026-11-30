@@ -97,6 +97,9 @@ services:
       ID_IDPS: ${ID_IDPS:?}
       # Which client is which voronin.app service (slug=client id): «Сервіси» on the account page.
       ID_SERVICES: ${ID_SERVICES:-}
+      # Errors to stats.voronin.app's GlitchTip (project id-bridge; voronin.app.stats docs/errors.md).
+      # A send-only key, not a secret; without it id-bridge reports nothing (tests, local runs).
+      ID_SENTRY_DSN: https://5a162bb28d6d4725b02be2bfe9013d14@stats.voronin.app/errors/6
       # The account page (docs/accounts.md): its OIDC client, the service user's PAT
       # (ORG_USER_MANAGER) and the key that signs its cookies. All written by id-configure.
       ID_ACCOUNT_CLIENT_ID: ${ID_ACCOUNT_CLIENT_ID:?}
