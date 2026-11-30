@@ -40,6 +40,8 @@ class User:
     display_name: str
     username: str
     machine: bool
+    given_name: str = ""
+    family_name: str = ""  # "-" when the IdP had none (ZITADEL requires one)
     links: list[Link] = field(default_factory=list)
     methods: set[str] = field(default_factory=set)
     metadata: dict[str, str] = field(default_factory=dict)
@@ -120,6 +122,8 @@ class Zitadel:
             display_name=profile.get("displayName") or data.get("username", ""),
             username=data.get("username", ""),
             machine="machine" in data,
+            given_name=profile.get("givenName", ""),
+            family_name=profile.get("familyName", ""),
         )
         user.links = self.links(user_id)
         user.methods = set(self.call("GET", f"/v2/users/{user_id}/authentication_methods").get("authMethodTypes", []))
@@ -138,6 +142,11 @@ class Zitadel:
     def password_rules(self) -> dict[str, Any]:
         """The instance's password complexity: minLength, requiresUppercase/Lowercase/Number/Symbol."""
         return self.call("GET", "/v2/settings/password/complexity").get("settings") or {}
+
+    def set_name(self, user_id: str, given: str, family: str, display: str) -> None:
+        """The name services see (given_name, family_name, name). ZITADEL needs a family name: "-"."""
+        body = {"profile": {"givenName": given, "familyName": family or "-", "displayName": display}}
+        self.call("POST", f"/v2/users/human/{user_id}", body)
 
     def set_password(self, user_id: str, current: str, new: str) -> None:
         """ZITADEL checks `current` itself (COMMAND-3M0fs when it is wrong) and the complexity policy."""

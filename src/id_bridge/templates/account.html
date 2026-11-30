@@ -18,13 +18,39 @@
 
 <div class="vo-with-toc">
   <nav class="vo-toc" aria-label="Розділи сторінки">
-    <a href="#services" aria-current="true">Сервіси</a>
+    <a href="#profile" aria-current="true">Профіль</a>
+    <a href="#services">Сервіси</a>
     <a href="#linked">Прив'язані акаунти</a>
     {% if security %}<a href="#security">Пароль та безпека</a>{% endif %}
     {% if admin %}<a href="#admin">Адміністрування</a>{% endif %}
   </nav>
 
   <div>
+    <section class="vo-section" id="profile" aria-labelledby="profile-h">
+      <div class="vo-section-head">
+        <h2 class="vo-h2" id="profile-h">Профіль</h2>
+        <p class="vo-lead">Так вас бачать у сервісах voronin.app. Telegram чи Google більше не змінюють ці поля.</p>
+      </div>
+      <form class="vo-card vo-form name-form" method="post" action="/account/name" novalidate>
+        {% if name_errors %}{{ brand.notice("error", "Ім'я не змінено", "Виправте позначені поля.") }}{% endif %}
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% set first_name_error = name_errors | first %}
+        {% for field, label, note, autocomplete in [("given", "Ім'я", "", "given-name"),
+                                                   ("family", "Прізвище", "необов'язково", "family-name")] %}
+        {% set error = name_errors.get(field) %}
+        <div class="vo-field">
+          <label class="vo-label" for="name-{{ field }}">{{ label }}{% if note %} <span class="vo-label-note">{{ note }}</span>{% endif %}</label>
+          <input class="vo-input" id="name-{{ field }}" name="{{ field }}" value="{{ names[field] }}" maxlength="80"
+                 autocomplete="{{ autocomplete }}"{% if field == "given" %} required{% endif %}
+                 {%- if error %} aria-invalid="true" aria-describedby="name-{{ field }}-err"{% endif %}
+                 {%- if field == first_name_error %} autofocus{% endif %}>
+          {% if error %}<p class="vo-error" id="name-{{ field }}-err">{{ error }}</p>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="vo-actions"><button class="vo-btn vo-btn-primary" type="submit">Зберегти</button></div>
+      </form>
+    </section>
+
     <section class="vo-section" id="services" aria-labelledby="services-h">
       <div class="vo-section-head">
         <h2 class="vo-h2" id="services-h">Сервіси</h2>
