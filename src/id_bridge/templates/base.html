@@ -4,49 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c111b">
+<link rel="icon" href="/account/assets/iv.svg" type="image/svg+xml">
 <title>{{ title or "Акаунт" }} · voronin.app</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5d6675;
-          --line: #e2e5ea; --accent: #2b62d9; --danger: #b3261e; --ok: #1f7a43; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0e1116; --card: #161b23; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a313c;
-            --accent: #7aa2ff; --danger: #ff8a80; --ok: #7ad19b; }
-  }
+  /* The voronin.app brand «Сигнал» (ihor-voronin/voronin.app.brand): dark only. */
+  @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-cyrillic-400-normal.woff2) format("woff2");
+               unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-cyrillic-600-normal.woff2) format("woff2");
+               unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-latin-400-normal.woff2) format("woff2");
+               unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-latin-600-normal.woff2) format("woff2");
+               unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  :root { color-scheme: dark; --bg: #0c111b; --card: #131a27; --raised: #1a2333; --text: #e6ecf5; --muted: #8e9ab0;
+          --line: #243046; --field-line: #66738c; --accent: #6ad7e5; --on-accent: #06222a; --accent-soft: #10313a;
+          --danger: #ff8f8a; --danger-soft: #3a1a1f; --ok: #6fd39b; --ok-soft: #12301f; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+         font: 16px/1.5 Onest, "Segoe UI", system-ui, sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-  header .brand { font-weight: 600; color: var(--muted); }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+  header .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); text-decoration: none; }
+  header .brand img { width: 28px; height: 28px; }
+  header .brand small { font: 400 13px/18px "JetBrains Mono", ui-monospace, Consolas, monospace; color: var(--muted); }
+  h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 12px; }
   .muted { color: var(--muted); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-  .notice { border-color: var(--ok); color: var(--ok); }
-  .warn { border-color: var(--danger); }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  .notice { border-color: var(--ok); background: var(--ok-soft); color: var(--text); }
+  .warn { border-color: var(--danger); background: var(--danger-soft); }
   ul.methods { list-style: none; margin: 0; padding: 0; }
   ul.methods li { display: flex; justify-content: space-between; align-items: center; gap: 12px;
                   padding: 10px 0; border-top: 1px solid var(--line); }
   ul.methods li:first-child { border-top: 0; }
   .method b { display: block; }
   form { margin: 0; display: inline; }
-  button, .button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer; text-decoration: none;
-                    display: inline-block; border: 1px solid var(--line); background: transparent; color: var(--text); }
-  button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button, .button { font: 600 15px/20px Onest, "Segoe UI", system-ui, sans-serif; border-radius: 6px; padding: 11px 16px; cursor: pointer;
+                    text-decoration: none; display: inline-block; border: 1px solid var(--field-line); background: transparent; color: var(--text); }
+  button:hover, .button:hover { background: var(--raised); }
+  button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button.primary:hover, .button.primary:hover { filter: brightness(1.08); }
   button.danger { color: var(--danger); border-color: var(--danger); }
-  button.link { border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
+  button.link { border: 0; padding: 0; font-weight: 400; color: var(--muted); text-decoration: underline; background: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
-  .badge { font-size: .8rem; border-radius: 999px; padding: 2px 8px; border: 1px solid var(--line); color: var(--muted); }
+  .badge { font-size: .8rem; border-radius: 4px; padding: 2px 8px; border: 1px solid var(--line); color: var(--muted); }
   .badge.stays { color: var(--ok); border-color: var(--ok); }
   .badge.goes { color: var(--danger); border-color: var(--danger); }
+  footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 </style>
 </head>
 <body>
 <main>
-  <header><span class="brand">id.voronin.app</span>{% block header %}{% endblock %}</header>
+  <header><span class="brand"><img src="/account/assets/iv.svg" alt="" width="28" height="28"><span>id<small>.voronin.app</small></span></span>{% block header %}{% endblock %}</header>
   {% block content %}{% endblock %}
+  <footer>Один акаунт для всіх сервісів voronin.app.</footer>
 </main>
 </body>
 </html>
