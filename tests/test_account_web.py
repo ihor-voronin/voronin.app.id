@@ -328,3 +328,11 @@ def test_telegram_logo_asset(client):
     assert response.content.startswith(b"<svg") and b"<script" not in response.content
     assert client.get("/account/assets/../app.py").status_code == 404
     assert client.get("/account/assets/other.svg").status_code == 404
+
+
+def test_brand_assets(client):
+    icon = client.get("/account/assets/iv.svg")
+    assert icon.status_code == 200 and icon.headers["content-type"].startswith("image/svg+xml")
+    font = client.get("/account/assets/onest-cyrillic-400-normal.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert font.content.startswith(b"wOF2")

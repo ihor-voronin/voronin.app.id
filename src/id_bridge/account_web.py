@@ -444,7 +444,15 @@ def logout(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response
     return drop_session(redirect(ctx.oidc.end_session_url(str(session.get("id_token") or ""))))
 
 
-ASSETS = {"telegram-logo.svg": "image/svg+xml"}
+ASSETS = {
+    "telegram-logo.svg": "image/svg+xml",
+    # The voronin.app brand: the IV mark and Onest (OFL, The Onest Project Authors), Cyrillic + Latin.
+    "iv.svg": "image/svg+xml",
+    "onest-cyrillic-400-normal.woff2": "font/woff2",
+    "onest-cyrillic-600-normal.woff2": "font/woff2",
+    "onest-latin-400-normal.woff2": "font/woff2",
+    "onest-latin-600-normal.woff2": "font/woff2",
+}
 
 
 @router.get("/account/assets/{name}")
