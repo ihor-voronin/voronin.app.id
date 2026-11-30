@@ -84,6 +84,8 @@
 </style>
 </head>
 <body>
+{#- bare: the sign-in page, whose card carries the logo itself (no SiteHeader). #}
+{%- if not bare %}
 <header class="vo-header{% if wide %} vo-header-sticky{% endif %}">
   <a class="vo-header-brand" href="/account">
     <img src="{{ asset("iv-app-icon.svg") }}" alt="" width="28" height="28">
@@ -91,7 +93,8 @@
   </a>
   <div class="vo-header-end">{% block header %}{% endblock %}</div>
 </header>
-<main class="vo-page{% if not wide %} narrow{% endif %}">
+{%- endif %}
+<main class="{% if bare %}signin-main{% else %}vo-page{% if not wide %} narrow{% endif %}{% endif %}">
 {% block content %}{% endblock %}
 </main>
 {{ brand.footer(year) }}

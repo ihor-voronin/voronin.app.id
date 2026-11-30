@@ -229,3 +229,16 @@ def test_login_patches_reach_the_container_and_the_browser():
     assert "@login_css path /ui/v2/login/_next/static/chunks/*.css" in site
     assert 'header_down Cache-Control "no-cache"' in site
     assert site.index("handle @login_css") < site.index("handle /ui/v2/login*")
+
+
+def test_the_sign_in_card_takes_login_v2s_first_page():
+    """Login v2's loginname for a service's request goes to id-bridge's LoginCard (account_web.signin),
+    before Caddy's catch-all for Login v2; the authorize request leaves its client id for the badge."""
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    assert "path /ui/v2/login/loginname" in site
+    assert 'expression {query.requestId}.startsWith("oidc_") && {query.classic} == ""' in site
+    assert "rewrite * /account/signin?{query}" in site
+    assert site.index("handle @signin_card") < site.index("handle /ui/v2/login*")
+    assert 'expression {query.client_id}.matches("^[0-9]{1,30}$")' in site
+    assert "id_client={query.client_id}; Path=/ui/v2/login; Max-Age=900; Secure; HttpOnly; SameSite=Lax" in site
+    assert site.index("handle @authorize") < site.index("handle @page_request")

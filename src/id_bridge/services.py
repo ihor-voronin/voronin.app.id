@@ -41,6 +41,7 @@ class Project:
     slug: str
     name: str
     host: str
+    accent: str | None = None  # the project's own colour (the ServiceBadge dot on the sign-in page)
 
     @property
     def icon(self) -> str:
@@ -55,7 +56,8 @@ class Project:
 def projects() -> dict[str, Project]:
     """slug -> Project, from voronin.app.brand tokens/projects.json (copied to static/)."""
     data = json.loads(files("id_bridge").joinpath("static", "projects.json").read_text(encoding="utf-8"))
-    return {p["slug"]: Project(p["slug"], p["name"], p["host"]) for p in data["projects"]}
+    return {p["slug"]: Project(p["slug"], p["name"], p["host"], (p.get("colors") or {}).get("accent"))
+            for p in data["projects"]}  # fmt: skip
 
 
 def project_by_host(host: str) -> Project | None:

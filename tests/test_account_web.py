@@ -47,6 +47,7 @@ class WebApi(FakeApi):
     def start_intent(self, idp_id: str, success_url: str, failure_url: str) -> tuple[str, str]:
         intent_id = f"9{len(self.started)}"
         self.started.append(idp_id)
+        self.intent_urls = (success_url, failure_url)
         return f"https://idp.example/auth?state={intent_id}", intent_id
 
     def retrieve_intent(self, intent_id: str, token: str) -> Intent:
@@ -643,3 +644,77 @@ def test_oidc_sends_the_login_hint():
     url = oidc.authorize_url(state="s", nonce="n", verifier="v" * 43, fresh=False, login_hint="owner@x")
     assert parse_qs(urlparse(url).query)["login_hint"] == ["owner@x"]
     assert "login_hint" not in oidc.authorize_url(state="s", nonce="n", verifier="v" * 43, fresh=False)
+
+
+# The sign-in page (Login v2's loginname, deploy/site.caddy) ---------------------------------
+
+SIGNIN = "/account/signin?requestId=oidc_V2_123&organization=456"
+
+
+def test_signin_card_names_the_service_it_returns_to(client, monkeypatch):
+    monkeypatch.setenv("ID_SERVICES", "dnd=111,homebrew=222")
+    client.cookies.set("id_client", "111", domain="testserver.local")
+    response = client.get(SIGNIN)
+    assert response.status_code == 200
+    body = text(response)
+    assert "Після входу повернетесь на" in body and "dnd.voronin.app" in body and "#c2323d" in body
+    assert body.index("Увійти через Google") < body.index("Увійти через Telegram")
+    assert "Discord" not in body  # the card offers Google and Telegram only
+    assert 'name="request_id" value="oidc_V2_123"' in body and 'name="organization" value="456"' in body
+    assert 'class="vo-header' not in body  # the card carries the logo
+    assert 'href="/privacy"' in body
+
+
+def test_signin_card_without_a_known_service_has_no_badge(client, monkeypatch):
+    monkeypatch.setenv("ID_SERVICES", "dnd=111")
+    for cookie in ("", "999", "dnd", "111x"):
+        client.cookies.set("id_client", cookie, domain="testserver.local")
+        body = text(client.get(SIGNIN))
+        assert "Після входу повернетесь на" not in body and "Вхід" in body
+
+
+def test_signin_card_refuses_a_broken_request(client):
+    for query in ("", "requestId=V2_1", "requestId=oidc_V2_1&organization=x", "requestId=device_ABC"):
+        assert client.get(f"/account/signin?{query}").status_code == 400
+
+
+def test_signin_card_shows_a_failed_provider(client):
+    body = text(client.get(SIGNIN + "&failed=google"))
+    assert "Не вдалося увійти через Google" in body and 'role="alert"' in body
+    assert "Не вдалося" not in text(client.get(SIGNIN + "&failed=<b>"))
+
+
+def test_signin_starts_the_idp_as_login_v2_would(client, api):
+    for provider, idp, slug in (("google", "gg", "google"), ("telegram", "tg", "oidc")):
+        response = client.post("/account/signin", data={"request_id": "oidc_V2_123", "organization": "456",
+                                                         "provider": provider})  # fmt: skip
+        assert response.status_code == 303 and response.headers["location"].startswith("https://idp.example/auth")
+        assert api.started[-1] == idp
+        success, failure = api.intent_urls
+        assert success == (f"https://id.example/ui/v2/login/idp/{slug}/process"
+                           "?requestId=oidc_V2_123&organization=456&postErrorRedirectUrl=%2Floginname")  # fmt: skip
+        assert (
+            failure
+            == f"https://id.example/ui/v2/login/loginname?requestId=oidc_V2_123&organization=456&failed={provider}"
+        )
+
+
+def test_signin_without_organization_leaves_it_out(client, api):
+    client.post("/account/signin", data={"request_id": "oidc_V2_7", "provider": "google"})
+    assert "organization" not in api.intent_urls[0] and "organization" not in api.intent_urls[1]
+
+
+def test_signin_refuses_other_providers_and_broken_requests(client, api):
+    assert client.post("/account/signin", data={"request_id": "oidc_V2_1", "provider": "discord"}).status_code == 400
+    assert client.post("/account/signin", data={"request_id": "x", "provider": "google"}).status_code == 400
+    assert api.started == []
+
+
+def test_signin_reports_a_zitadel_failure_on_the_card(client, api, monkeypatch):
+    def fail(*_):
+        raise ZitadelError("POST", "/v2/idp_intents", 500, "boom")
+
+    monkeypatch.setattr(api, "start_intent", fail)
+    response = client.post("/account/signin", data={"request_id": "oidc_V2_1", "provider": "telegram"})
+    assert response.status_code == 502
+    assert "Не вдалося увійти через Telegram" in text(response) and "boom" not in response.text
