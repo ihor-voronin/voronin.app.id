@@ -4,6 +4,10 @@
 id.voronin.app {
 	encode zstd gzip
 
+	# The brand's 502/503/504 pages (and «Вхід оновлюється» during a deploy) when a container
+	# doesn't answer: the snippet lives in vps-infra's edge/Caddyfile. Our own 4xx and 500 pass through.
+	import status id
+
 	# HTTPS only; no MIME sniffing; nothing of the login in someone else's frame;
 	# no URL (with codes and tokens in it) leaks to other sites.
 	header {
