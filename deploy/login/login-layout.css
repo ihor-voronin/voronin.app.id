@@ -1,0 +1,118 @@
+/* voronin-login-layout
+ * Every Login v2 page (the IdP's return «Завершуємо вхід…», the password, errors, «Ви увійшли»)
+ * in the frame of the brand's LoginCard (voronin.app.brand docs/components/LoginCard.md), the
+ * same as id-bridge's own sign-in card: the flat `bg`, the card 64 px from the top (24 px on a
+ * phone), 400 px wide, `surface` with a `line` border, radius 10, `shadow-card`, the voronin.app
+ * logo 28 px high on the left, text left-aligned, Onest. What the page says stays Login v2's.
+ * Login v2 has no brand tokens, so their values are written out (css/tokens.css of the brand).
+ * id-login appends this file to Login v2's stylesheets when it starts (deploy/compose.yml).
+ */
+@font-face { font-family: "Onest"; font-weight: 400; font-display: swap;
+  src: url("/account/assets/onest-cyrillic-400-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Onest"; font-weight: 400; font-display: swap;
+  src: url("/account/assets/onest-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Onest"; font-weight: 600; font-display: swap;
+  src: url("/account/assets/onest-cyrillic-600-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Onest"; font-weight: 600; font-display: swap;
+  src: url("/account/assets/onest-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+
+html, body, div.min-h-screen { background: #0c111b !important; }
+body { font-family: "Onest", "Segoe UI", system-ui, sans-serif !important; color: #e6ecf5; }
+
+/* The page: the card from the top, not in the middle of the screen. */
+div.min-h-screen.justify-center { justify-content: flex-start !important; padding: 64px 0 48px; }
+div.min-h-screen.justify-center > div { padding: 0 !important; }
+
+/* The card. */
+div[class*="max-w-[440px]"]:has(> .rounded-lg) { max-width: calc(400px + 32px) !important; padding: 0 16px !important; }
+div[class*="max-w-[440px]"] > .rounded-lg {
+  background: #131a27 !important;
+  border: 1px solid #243046 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 16px 40px rgba(0, 0, 0, .45);
+  padding: 32px !important;
+}
+div[class*="max-w-[440px]"] > .rounded-lg > .flex-col.items-center {
+  align-items: stretch !important;
+  text-align: left;
+  gap: 16px;
+}
+div[class*="max-w-[440px]"] > .rounded-lg > .flex-col.items-center > * { margin-top: 0 !important; }
+div[class*="max-w-[440px]"] .rounded-lg .flex-row.justify-between:empty { display: none; }
+
+/* Login v2 centres its headings and blocks; the card reads from the left. */
+div[class*="max-w-[440px]"] .rounded-lg .flex-col.items-center { align-items: stretch !important; }
+div[class*="max-w-[440px]"] .rounded-lg .text-center { text-align: left !important; }
+
+/* The voronin.app logo (the label policy's), 28 px high, on the left. */
+div[class*="max-w-[440px]"] .rounded-lg > .flex-col > div:first-child:has(img[alt="logo"]) {
+  justify-content: flex-start !important;
+  margin-bottom: 8px;
+}
+img[alt="logo"] { height: 28px !important; width: auto !important; }
+
+/* Headings and text as the card's: «Вхід» 32/38 600, the lead 15/22 muted. */
+div[class*="max-w-[440px]"] h1 {
+  margin: 0;
+  font: 600 32px/38px "Onest", "Segoe UI", system-ui, sans-serif !important;
+  letter-spacing: -.01em;
+  text-align: left !important;
+  color: #e6ecf5;
+}
+div[class*="max-w-[440px]"] h1 + p, div[class*="max-w-[440px]"] .ztdl-p {
+  font-size: 15px !important;
+  line-height: 22px !important;
+  color: #8e9ab0 !important;
+  text-align: left !important;
+}
+div[class*="max-w-[440px]"] a { color: #6ad7e5; text-underline-offset: 2px; }
+
+/* A wait (the IdP's return): the spinner and its words in one line. */
+div[class*="max-w-[440px]"] .w-full > .flex.items-center.justify-center { justify-content: flex-start !important; }
+div[class*="max-w-[440px]"] .w-full > .flex.items-center.justify-center > .flex-col {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 12px;
+}
+div[class*="max-w-[440px]"] .w-full > .flex.items-center.justify-center > .flex-col > * { margin: 0 !important; }
+div[class*="max-w-[440px]"] .w-full > .flex.items-center.justify-center svg { width: 20px; height: 20px; color: #6ad7e5; }
+div[class*="max-w-[440px]"] .w-full > .flex.items-center.justify-center p {
+  font-size: 15px !important;
+  line-height: 22px !important;
+  color: #8e9ab0 !important;
+}
+
+/* Login v2's alerts as the brand's Notice (error): danger-soft ground, the icon in danger. */
+div[class*="max-w-[440px]"] div.rounded-md.border:is([class*="yellow"], [class*="red"]) {
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  gap: 12px;
+  padding: 12px 16px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: #3a1a1f !important;
+  color: #e6ecf5 !important;
+  font-size: 14px;
+  line-height: 20px;
+}
+div[class*="max-w-[440px]"] div.rounded-md.border:is([class*="yellow"], [class*="red"]) svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 !important;
+  color: #ff8f8a !important;
+}
+div[class*="max-w-[440px]"] div.rounded-md.border:is([class*="yellow"], [class*="red"]) > * { margin-left: 0 !important; }
+
+/* One language: id.voronin.app speaks Ukrainian (the browser's language picks English). */
+div:has(> .w-32 > button[id^="headlessui-listbox-button"]) { display: none !important; }
+
+@media (max-width: 420px) {
+  div.min-h-screen.justify-center { padding-top: 24px; }
+  div[class*="max-w-[440px]"] > .rounded-lg { padding: 24px 16px !important; }
+  div[class*="max-w-[440px]"] h1 { font-size: 28px !important; line-height: 34px !important; }
+}

@@ -564,13 +564,20 @@ def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
 # docs/components/LoginCard.md). Only these keys are ours; the rest stay Login v2's own.
 LOGIN_TEXTS = {
     "uk": {
-        "loginname": {"title": "Вхід", "description": "Один акаунт для всіх сервісів voronin.app. Пароль не потрібен."}
+        "common": {"title": "Вхід · voronin.app"},  # the browser tab, as id-bridge's pages
+        "loginname": {
+            "title": "Вхід",
+            "description": "Один акаунт для всіх сервісів voronin.app. Пароль не потрібен.",
+        },
+        "idp": {"processing": {"message": "Завершуємо вхід…"}},  # back from Google or Telegram
     },
     "en": {
+        "common": {"title": "Sign in · voronin.app"},
         "loginname": {
             "title": "Sign in",
             "description": "One account for every voronin.app service. No password needed.",
-        }
+        },
+        "idp": {"processing": {"message": "Finishing sign-in…"}},
     },
 }
 # The legal links Login v2 and the console show: ours, not ZITADEL's docs.
@@ -578,12 +585,18 @@ PRIVACY = {"privacyLink": "https://id.voronin.app/privacy", "tosLink": "", "help
            "supportEmail": "", "customLink": "", "customLinkText": ""}  # fmt: skip
 
 
+def _covers(have: Any, want: Any) -> bool:
+    """Every text of `want` is in `have` as it is (Login v2 keeps its own for the rest)."""
+    if isinstance(want, dict):
+        return isinstance(have, dict) and all(_covers(have.get(k), v) for k, v in want.items())
+    return have == want
+
+
 def _login_texts(z: Zitadel, report: list[str]) -> None:
     service = "/zitadel.settings.v2.SettingsService"
     for locale, texts in LOGIN_TEXTS.items():
         current = z.call("POST", f"{service}/GetHostedLoginTranslation", {"locale": locale, "instance": True})
-        have = (current.get("translations") or {}).get("loginname") or {}
-        if all(have.get(k) == v for k, v in texts["loginname"].items()):
+        if _covers(current.get("translations") or {}, texts):
             continue
         z.call(
             "POST", f"{service}/SetHostedLoginTranslation", {"locale": locale, "instance": True, "translations": texts}

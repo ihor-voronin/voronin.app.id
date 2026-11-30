@@ -29,7 +29,7 @@
     <section class="vo-section" id="profile" aria-labelledby="profile-h">
       <div class="vo-section-head">
         <h2 class="vo-h2" id="profile-h">Профіль</h2>
-        <p class="vo-lead">Так вас бачать у сервісах voronin.app. Telegram чи Google більше не змінюють ці поля.</p>
+        <p class="vo-lead">Так вас бачать у сервісах voronin.app; Telegram чи Google цих полів не змінюють.</p>
       </div>
       <form class="vo-card vo-form name-form" method="post" action="/account/name" novalidate>
         {% if name_errors %}{{ brand.notice("error", "Ім'я не змінено", "Виправте позначені поля.") }}{% endif %}
@@ -87,10 +87,9 @@
     <section class="vo-section" id="linked" aria-labelledby="linked-h">
       <div class="vo-section-head">
         <h2 class="vo-h2" id="linked-h">Прив'язані акаунти</h2>
-        <p class="vo-lead">{% if can_link %}Входьте будь-яким з них: це той самий акаунт у всіх сервісах voronin.app.{% else %}Усі доступні акаунти вже прив'язані.
-          Входьте будь-яким з них: це той самий акаунт.{% endif %}</p>
+        <p class="vo-lead">Входьте будь-яким з них: це той самий акаунт.</p>
       </div>
-      <ul class="vo-rows">
+      <ul class="vo-rows" aria-label="Прив'язані акаунти">
         {% for m in rows %}
         <li class="vo-row">
           <span class="vo-row-lead" aria-hidden="true">{{ brand.mark(m.kind) }}</span>
@@ -98,7 +97,7 @@
             <span class="vo-row-title">{{ m.label }}</span>
             {% if not m.linked %}<span class="vo-row-text">Не прив'язано</span>
             {% else %}{% if m.name %}<span class="vo-row-detail">{{ m.name }}</span>{% endif %}
-            {% if m.idp_id and not m.can_unlink %}<span class="vo-row-text" id="only-{{ loop.index }}">Це єдиний спосіб входу: спершу прив'яжіть інший.</span>{% endif %}{% endif %}
+            {% if m.idp_id and not m.can_unlink %}<span class="vo-row-text" id="only-{{ loop.index }}">Це єдиний спосіб входу</span>{% endif %}{% endif %}
           </span>
           <span class="vo-row-end">
             {% if not m.linked %}
@@ -117,7 +116,7 @@
               <button class="vo-btn vo-btn-ghost vo-btn-sm" type="submit">Відв'язати</button>
             </form>
             {% elif m.idp_id %}
-            <button class="vo-btn vo-btn-ghost vo-btn-sm" type="button" disabled aria-describedby="only-{{ loop.index }}">Відв'язати</button>
+            <button class="vo-btn vo-btn-ghost vo-btn-sm" type="button" disabled title="Це єдиний спосіб входу" aria-describedby="only-{{ loop.index }}">Відв'язати</button>
             {% endif %}
             {% endif %}
           </span>
@@ -145,7 +144,7 @@
     <section class="vo-section" id="security" aria-labelledby="security-h">
       <div class="vo-section-head">
         <h2 class="vo-h2" id="security-h">Пароль та безпека</h2>
-        <p class="vo-lead">Цей акаунт входить і з паролем. Google і Telegram працюють без нього.</p>
+        <p class="vo-lead">Цей акаунт входить і з паролем; Google і Telegram працюють без нього.</p>
       </div>
       <div class="vo-stack-lg vo-stack">
         <form class="vo-card vo-form password-form" method="post" action="/account/password" novalidate>

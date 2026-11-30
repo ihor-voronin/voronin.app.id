@@ -25,3 +25,4 @@ migrate_state = true
 "telegram-icon.css" = "deploy/login/telegram-icon.css" # id-login: the Telegram button's icon
 "one-account.css" = "deploy/login/one-account.css"     # id-login: no account switching
 "login-card.css" = "deploy/login/login-card.css"       # id-login: the brand's LoginCard
+"login-layout.css" = "deploy/login/login-layout.css"   # id-login: every page in the LoginCard's frame

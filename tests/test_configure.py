@@ -670,8 +670,21 @@ def test_login_card_texts_and_privacy_link(fake, zitadel, tmp_path: Path):
     report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
     assert fake.login_texts["uk"]["loginname"]["title"] == "Вхід"
     assert fake.login_texts["en"]["loginname"]["title"] == "Sign in"
+    assert fake.login_texts["uk"]["idp"]["processing"]["message"] == "Завершуємо вхід…"
+    assert fake.login_texts["uk"]["common"]["title"] == "Вхід · voronin.app"
     assert fake.privacy == {"privacyLink": "https://id.voronin.app/privacy"}  # ZITADEL's docs link gone
     assert "login texts (uk): the brand's «Вхід»" in report
     fake.writes.clear()
     configure(zitadel, SETTINGS, tmp_path / "prod.env")
     assert not any("HostedLoginTranslation" in path or "privacy" in path for _, path in fake.writes)
+
+
+def test_login_texts_a_newer_text_is_written_once(fake, zitadel, tmp_path: Path):
+    """ZITADEL's answer carries the texts we set; one we add later (a new key) is written, then left."""
+    lead = "Один акаунт для всіх сервісів voronin.app. Пароль не потрібен."
+    fake.login_texts["uk"] = {"loginname": {"title": "Вхід", "description": lead}, "common": {"back": "Назад"}}
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert fake.login_texts["uk"]["idp"]["processing"]["message"] == "Завершуємо вхід…"
+    fake.writes.clear()
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert not any("HostedLoginTranslation" in path for _, path in fake.writes)

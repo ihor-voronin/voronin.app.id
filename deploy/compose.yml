@@ -43,13 +43,13 @@ services:
     # Before it starts, append our patches to Login v2's stylesheets, each once per container
     # (its first line is its marker): the Telegram icon (Login v2 has icons only for its built-in
     # IdP types), no account switching (deploy/login/one-account.css) and the brand's LoginCard
-    # (deploy/login/login-card.css).
+    # (deploy/login/login-card.css), every page in the LoginCard's frame (deploy/login/login-layout.css).
     entrypoint:
       - /bin/sh
       - -c
       - >-
         for f in /app/apps/login/.next/static/chunks/*.css; do
-        for p in /patch/telegram-icon.css /patch/one-account.css /patch/login-card.css; do
+        for p in /patch/telegram-icon.css /patch/one-account.css /patch/login-card.css /patch/login-layout.css; do
         grep -qF "$$(head -n 1 "$$p")" "$$f" || cat "$$p" >> "$$f"; done; done;
         exec /app/entrypoint.sh node apps/login/server.js
     environment:
@@ -60,12 +60,13 @@ services:
       CUSTOM_REQUEST_HEADERS: Host:id.voronin.app,X-Forwarded-Proto:https
       # The patches are appended once, when the container starts; a new value (the hash of
       # deploy/login/*.css, checked by a test) makes the deploy recreate it with the new ones.
-      ID_LOGIN_PATCHES: "1ae12d6731d4"
+      ID_LOGIN_PATCHES: "4f5e5003626f"
     volumes:
       - ./state:/state:ro
       - ./telegram-icon.css:/patch/telegram-icon.css:ro
       - ./one-account.css:/patch/one-account.css:ro
       - ./login-card.css:/patch/login-card.css:ro
+      - ./login-layout.css:/patch/login-layout.css:ro
     healthcheck:
       test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
       interval: 10s
