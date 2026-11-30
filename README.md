@@ -129,6 +129,11 @@ them in step), then `id-migrate`, then `zitadel start` as the app role.
 3. **Telegram.** In @BotFather, create `@voronin_id_bot` («Вхід · voronin.app»). Under Bot
    Settings → Login Widget, set Allowed URLs `https://id.voronin.app` and
    `https://id.voronin.app/idps/callback`. Put the Client ID and Secret into `configure.env`.
+   The bot never writes to anyone, so its profile is all people see of it; set it in the voice
+   of the voronin.app brand: `/setuserpic` with `assets/icons/telegram-avatar.png` from
+   voronin.app.brand, `/setdescription` «Привіт. Це бот входу voronin.app: він підтверджує вхід
+   через Telegram і більше нічого не пише.», `/setabouttext` «Вхід у сервіси voronin.app через
+   Telegram. Більше нічого не пише.».
 4. **Google.** In Google Cloud, create an OAuth client (Web) with redirect URI
    `https://id.voronin.app/idps/callback`. Set the consent screen to "In production" and the
    scopes to `openid email profile`. Put the Client ID and Secret into `configure.env`.

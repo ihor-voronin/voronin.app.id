@@ -1,0 +1,86 @@
+/* Vendored from ihor-voronin/voronin.app.brand@51db61f (branch family), css/components.css. Update by copying, not by hand. */
+/* voronin.app · Сигнал — component styles. Every value comes from tokens.css. */
+
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--ink); font-size: 16px; line-height: 24px; }
+
+/* Mark: brand colours are fixed in both themes; the wordmark follows ink/accent. */
+.vo-mark { display: block; flex: none; }
+.vo-f-tile { fill: var(--brand-tile); }
+.vo-s-tileline { stroke: var(--brand-tile-line); }
+.vo-f-ice { fill: var(--brand-ice); }
+.vo-f-frost { fill: var(--brand-frost); }
+.vo-s-ink { stroke: var(--ink); }
+.vo-f-ink { fill: var(--ink); }
+.vo-f-accent { fill: var(--accent); }
+
+/* Buttons */
+.vo-btn { font: 500 15px/20px var(--font-sans); height: var(--control-height); padding: 0 var(--space-4); border-radius: var(--radius-md);
+  border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.vo-btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.vo-btn-primary:hover { filter: brightness(1.08); }
+.vo-btn-secondary { background: transparent; color: var(--ink); border-color: var(--field-line); }
+.vo-btn-secondary:hover { background: var(--surface-raised); }
+.vo-btn-ghost { background: transparent; color: var(--ink-muted); border-color: transparent; }
+.vo-btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+.vo-btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+.vo-full { width: 100%; }
+.vo-btn:focus-visible, .vo-idp:focus-visible, .vo-login a:focus-visible, .vo-footer a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Provider buttons: Google's dark button, Telegram in the same neutral form. */
+.vo-idp { height: var(--control-height); padding: 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--idp-line);
+  background: var(--idp-bg); color: var(--idp-ink); font: 500 14px/20px var(--font-provider); display: inline-flex; align-items: center;
+  justify-content: center; gap: var(--space-3); cursor: pointer; }
+.vo-idp:hover { box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.vo-idp-logo { width: var(--idp-logo); height: var(--idp-logo); flex: none; }
+
+/* Notice */
+.vo-notice { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); align-items: flex-start; }
+.vo-notice-icon { flex: none; margin-top: 2px; }
+.vo-notice-body { display: grid; gap: var(--space-1); min-width: 0; font-size: 14px; line-height: 20px; color: var(--ink); }
+.vo-notice-title { margin: 0; font-weight: 600; }
+.vo-notice-text p { margin: 0; }
+.vo-notice-info { background: var(--accent-soft); } .vo-notice-info .vo-notice-icon { stroke: var(--accent-text); } .vo-notice-info .vo-notice-title { color: var(--ink); }
+.vo-notice-error { background: var(--danger-soft); } .vo-notice-error .vo-notice-icon { stroke: var(--danger); } .vo-notice-error .vo-notice-title { color: var(--danger); }
+.vo-notice-ok { background: var(--ok-soft); } .vo-notice-ok .vo-notice-icon { stroke: var(--ok); } .vo-notice-ok .vo-notice-title { color: var(--ok); }
+.vo-notice-warn { background: var(--warn-soft); } .vo-notice-warn .vo-notice-icon { stroke: var(--warn); } .vo-notice-warn .vo-notice-title { color: var(--warn); }
+
+/* Service badge: the project's own colour appears only as the dot. */
+.vo-svc { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius-sm);
+  background: var(--accent-soft); color: var(--ink); font: 400 13px/18px var(--font-mono); }
+.vo-svc-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); flex: none; }
+
+/* Sign-in method row (account page) */
+.vo-method { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); background: var(--surface); }
+.vo-method + .vo-method { margin-top: var(--space-2); }
+.vo-method-main { flex: 1; min-width: 0; }
+.vo-method-name { margin: 0; font-weight: 600; font-size: 16px; line-height: 22px; }
+.vo-method-detail { margin: 0; color: var(--ink-muted); font: 400 13px/18px var(--font-mono); overflow-wrap: anywhere; }
+.vo-method-state { color: var(--ok); font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+.vo-method-state::before { content: "● "; }
+
+/* Login card */
+.vo-login { box-sizing: border-box; width: 100%; max-width: var(--login-width); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: var(--space-6); display: grid; gap: var(--space-4); }
+.vo-login-brand { margin-bottom: var(--space-2); }
+.vo-login-for { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.vo-eyebrow { font: 500 12px/16px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
+.vo-login-title { margin: 0; font: 600 32px/38px var(--font-sans); letter-spacing: -.01em; }
+.vo-login-lead { margin: 0; color: var(--ink-muted); font-size: 15px; line-height: 22px; }
+.vo-login-idps { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.vo-login-fine { margin: var(--space-2) 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.vo-login a, .vo-footer a { color: var(--link); text-underline-offset: 2px; }
+@media (max-width: 420px) { .vo-login { padding: var(--space-5) var(--space-4); } }
+
+/* Footer */
+.vo-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); padding: var(--space-5) var(--space-4);
+  border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.vo-footer-home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink) !important; text-decoration: none; font-weight: 600; }
+.vo-footer-links { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.vo-footer-links a { color: var(--ink-muted); text-decoration: none; }
+.vo-footer-links a:hover { color: var(--ink); text-decoration: underline; }
+.vo-footer-owner { margin-left: auto; }
+.vo-footer-sig { border-top: 0; padding: var(--space-3) var(--space-4); justify-content: center; }
+.vo-footer-sig-link { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-muted) !important; text-decoration: none; font: 400 13px/18px var(--font-mono); }
+.vo-footer-sig-link:hover { color: var(--ink) !important; }
+

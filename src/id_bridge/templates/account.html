@@ -1,67 +1,60 @@
 {% extends "base.html" %}
+{% import "brand.html" as brand %}
 {% block header %}
 <form method="post" action="/account/logout">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="link" type="submit">Вийти</button>
+  <button class="vo-btn vo-btn-ghost" type="submit">Вийти</button>
 </form>
 {% endblock %}
 {% block content %}
+<p class="eyebrow">Акаунт</p>
 <h1>{{ user.name }}</h1>
-<p class="muted">Акаунт voronin.app від {{ user.created }}</p>
+{% if user.created %}<p class="lead">Акаунт voronin.app, створений {{ user.created }}</p>{% endif %}
 
-{% if notice %}<div class="card notice">{{ notice }}</div>{% endif %}
+{% if notice %}{{ brand.notice(notice.tone, notice.title, notice.text) }}{% endif %}
 
-<section class="card">
-  <h2>Способи входу</h2>
-  <ul class="methods">
-    {% for m in user.methods %}
-    <li>
-      <span class="method"><b>{{ m.label }}</b>{% if m.name %}<span class="muted">{{ m.name }}</span>{% endif %}</span>
-      {% if m.idp_id %}
-        {% if m.can_unlink %}
-        <form method="post" action="/account/unlink">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <input type="hidden" name="idp_id" value="{{ m.idp_id }}">
-          <input type="hidden" name="external_id" value="{{ m.external_id }}">
-          <button class="danger" type="submit">Відв'язати</button>
-        </form>
-        {% else %}
-        <span class="muted" title="Без нього в акаунт не буде як увійти">єдиний вхід</span>
-        {% endif %}
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-
-<section class="card">
-  <h2>Додати спосіб входу</h2>
-  <p class="muted">{% if can_link %}Прив'яжіть ще один спосіб, і він вестиме в цей самий акаунт у всіх сервісах
+<section class="section" aria-labelledby="methods-title">
+  <h2 id="methods-title">Способи входу</h2>
+  <p>{% if can_link %}Прив'яжіть ще один спосіб, і він вестиме в цей самий акаунт у всіх сервісах
     voronin.app.{% else %}Усі доступні способи входу вже прив'язані.{% endif %}</p>
   <ul class="methods">
-    {% for p in providers %}
-    <li>
-      <span class="method"><b>{{ p.label }}</b>{% if p.name %}<span class="muted">{{ p.name }}</span>{% endif %}</span>
-      {% if p.linked %}
-      <span class="badge stays">✓ прив'язано</span>
-      {% else %}
-      <form method="post" action="/account/link">
+    {% for m in rows %}
+    <li class="vo-method">
+      {{ brand.mark(m.kind) }}
+      <div class="vo-method-main">
+        <p class="vo-method-name">{{ m.label }}</p>
+        {% if not m.linked %}<p class="vo-method-detail">Не прив'язано</p>
+        {% elif m.name %}<p class="vo-method-detail">{{ m.name }}</p>{% endif %}
+        {% if m.idp_id and not m.can_unlink %}<p class="method-hint" id="only-{{ loop.index }}">Це єдиний спосіб входу</p>{% endif %}
+      </div>
+      {% if m.linked %}<span class="vo-method-state">Прив'язано</span>{% endif %}
+      {% if not m.linked %}
+      <form class="method-action" method="post" action="/account/link">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="kind" value="{{ p.kind }}">
-        <button class="primary" type="submit">Прив'язати</button>
+        <input type="hidden" name="kind" value="{{ m.kind }}">
+        <button class="vo-btn vo-btn-secondary" type="submit">Прив'язати</button>
       </form>
+      {% elif m.idp_id and m.can_unlink %}
+      <form class="method-action" method="post" action="/account/unlink">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="idp_id" value="{{ m.idp_id }}">
+        <input type="hidden" name="external_id" value="{{ m.external_id }}">
+        <button class="vo-btn vo-btn-ghost" type="submit">Відв'язати</button>
+      </form>
+      {% elif m.idp_id %}
+      <button class="vo-btn vo-btn-ghost method-action" type="button" disabled aria-describedby="only-{{ loop.index }}">Відв'язати</button>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
 </section>
 
-<section class="card" id="merge">
-  <h2>Є ще один акаунт?</h2>
+<section class="section card" id="merge" aria-labelledby="merge-title">
+  <h2 id="merge-title">Є ще один акаунт?</h2>
   <p>Якщо ви колись входили іншим способом і маєте окремий акаунт (наприклад, з іншими персонажами в dnd),
     його можна об'єднати з цим.</p>
   {% if can_link %}
-  <p class="muted">Натисніть «Прив'язати …» для того способу входу й увійдіть ним. Ми побачимо, що він уже має
+  <p class="muted">Натисніть «Прив'язати» біля того способу входу й увійдіть ним. Ми побачимо, що він уже має
     свій акаунт, і запропонуємо об'єднати два акаунти в один: з усіма способами входу й даними в сервісах.</p>
   {% else %}
   <p class="muted">Спершу відв'яжіть тут спосіб того ж типу, що й у другому акаунті, а тоді прив'яжіть спосіб

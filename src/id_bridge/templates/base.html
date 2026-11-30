@@ -1,3 +1,4 @@
+{%- import "brand.html" as brand -%}
 <!doctype html>
 <html lang="uk">
 <head>
@@ -6,63 +7,85 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0c111b">
 <link rel="icon" href="/account/assets/iv.svg" type="image/svg+xml">
+<link rel="icon" href="/account/assets/iv-16.svg" sizes="16x16" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/account/assets/apple-touch-icon.png">
 <title>{{ title or "Акаунт" }} · voronin.app</title>
+{#- The voronin.app brand «Сигнал», dark only: its tokens and components as they are, then the layout of these pages. #}
+<link rel="stylesheet" href="/account/assets/tokens.css">
+<link rel="stylesheet" href="/account/assets/components.css">
 <style>
-  /* The voronin.app brand «Сигнал» (ihor-voronin/voronin.app.brand): dark only. */
   @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-cyrillic-400-normal.woff2) format("woff2");
+               unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: Onest; font-weight: 500; font-display: swap; src: url(/account/assets/onest-cyrillic-500-normal.woff2) format("woff2");
                unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-cyrillic-600-normal.woff2) format("woff2");
                unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
   @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-latin-400-normal.woff2) format("woff2");
                unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  @font-face { font-family: Onest; font-weight: 500; font-display: swap; src: url(/account/assets/onest-latin-500-normal.woff2) format("woff2");
+               unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
   @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-latin-600-normal.woff2) format("woff2");
                unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
-  :root { color-scheme: dark; --bg: #0c111b; --card: #131a27; --raised: #1a2333; --text: #e6ecf5; --muted: #8e9ab0;
-          --line: #243046; --field-line: #66738c; --accent: #6ad7e5; --on-accent: #06222a; --accent-soft: #10313a;
-          --danger: #ff8f8a; --danger-soft: #3a1a1f; --ok: #6fd39b; --ok-soft: #12301f; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.5 Onest, "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
-  header .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); text-decoration: none; }
-  header .brand img { width: 28px; height: 28px; }
-  header .brand small { font: 400 13px/18px "JetBrains Mono", ui-monospace, Consolas, monospace; color: var(--muted); }
-  h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; }
-  h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 12px; }
-  .muted { color: var(--muted); }
-  a { color: var(--accent); text-underline-offset: 2px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
-  .notice { border-color: var(--ok); background: var(--ok-soft); color: var(--text); }
-  .warn { border-color: var(--danger); background: var(--danger-soft); }
-  ul.methods { list-style: none; margin: 0; padding: 0; }
-  ul.methods li { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-                  padding: 10px 0; border-top: 1px solid var(--line); }
-  ul.methods li:first-child { border-top: 0; }
-  .method b { display: block; }
-  form { margin: 0; display: inline; }
-  button, .button { font: 600 15px/20px Onest, "Segoe UI", system-ui, sans-serif; border-radius: 6px; padding: 11px 16px; cursor: pointer;
-                    text-decoration: none; display: inline-block; border: 1px solid var(--field-line); background: transparent; color: var(--text); }
-  button:hover, .button:hover { background: var(--raised); }
-  button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  button.primary:hover, .button.primary:hover { filter: brightness(1.08); }
-  button.danger { color: var(--danger); border-color: var(--danger); }
-  button.link { border: 0; padding: 0; font-weight: 400; color: var(--muted); text-decoration: underline; background: none; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
-  .badge { font-size: .8rem; border-radius: 4px; padding: 2px 8px; border: 1px solid var(--line); color: var(--muted); }
-  .badge.stays { color: var(--ok); border-color: var(--ok); }
-  .badge.goes { color: var(--danger); border-color: var(--danger); }
-  footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  .page { width: 100%; max-width: 640px; margin: 0 auto; padding: var(--space-6) var(--space-4) 0; flex: 1; display: flex; flex-direction: column; }
+  .page > main { flex: 1; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
+  .top img { display: block; height: 28px; width: auto; }
+  h1 { margin: 0; font: 600 32px/38px var(--font-sans); letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 var(--space-2); font: 600 18px/24px var(--font-sans); text-wrap: balance; overflow-wrap: anywhere; }
+  p { margin: 0; }
+  ul { margin: 0; padding-left: var(--space-5); }
+  li + li { margin-top: var(--space-1); }
+  a { color: var(--link); text-underline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  form { margin: 0; }
+  .eyebrow { margin: 0 0 var(--space-2); font: 500 12px/16px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
+  .muted { color: var(--ink-muted); }
+  .lead { margin-top: var(--space-2); color: var(--ink-muted); max-width: var(--measure); }
+  .section { margin-top: var(--space-7); }
+  .section > p { max-width: var(--measure); color: var(--ink-muted); }
+  .section > p + p { margin-top: var(--space-2); }
+  .page main > .vo-notice { margin-top: var(--space-5); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+  a.vo-btn { text-decoration: none; }
+  .vo-btn-ghost:disabled:hover { background: transparent; color: var(--ink-muted); }
+  .vo-notice-text ul { padding-left: var(--space-4); }
+  /* MethodRow; on a phone the state and the action go under the account, so the account keeps the row's width. */
+  .methods { list-style: none; margin: var(--space-4) 0 0; padding: 0; }
+  .methods > li + li { margin-top: var(--space-2); }
+  .methods .vo-method { display: grid; grid-template-columns: var(--idp-logo) minmax(0, 1fr) auto auto;
+                        grid-template-areas: "logo main state action"; column-gap: var(--space-3); }
+  .vo-method > .vo-idp-logo { grid-area: logo; }
+  .vo-method > .vo-method-main { grid-area: main; }
+  .vo-method > .vo-method-state { grid-area: state; }
+  .vo-method > .method-action { grid-area: action; }
+  .method-icon { color: var(--ink-muted); }
+  .method-hint { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+  @media (max-width: 480px) {
+    .methods .vo-method { grid-template-columns: var(--idp-logo) minmax(0, 1fr) auto; grid-template-areas: "logo main main" "logo state action";
+                          align-items: center; row-gap: var(--space-2); }
+    .vo-method > .vo-idp-logo { align-self: start; margin-top: 1px; }
+  }
+  .page > .vo-footer { margin-top: var(--space-8); padding-left: 0; padding-right: 0; }
+  @media (max-width: 420px) {
+    .page { padding-top: var(--space-5); }
+    h1 { font-size: 24px; line-height: 30px; }
+  }
+  {%- block style %}{% endblock %}
 </style>
 </head>
 <body>
-<main>
-  <header><span class="brand"><img src="/account/assets/iv.svg" alt="" width="28" height="28"><span>id<small>.voronin.app</small></span></span>{% block header %}{% endblock %}</header>
+<div class="page">
+  <header class="top">
+    <img src="/account/assets/voronin-app-logo.svg" alt="voronin.app" width="184" height="28">
+    {%- block header %}{% endblock %}
+  </header>
+  <main>
   {% block content %}{% endblock %}
-  <footer>Один акаунт для всіх сервісів voronin.app.</footer>
-</main>
+  </main>
+  {{ brand.footer(year) }}
+</div>
 </body>
 </html>
