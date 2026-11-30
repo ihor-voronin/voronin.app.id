@@ -44,7 +44,7 @@ Login v2's `/idp/<type>/process` as its return, so every later step stays Login 
 `?classic=1` on that address shows Login v2's own page instead.
 
 **Errors and counters for stats.voronin.app** (`src/id_bridge/monitoring.py`): 5xx errors go to
-GlitchTip (project `id-bridge`, `ID_SENTRY_DSN` in deploy/compose.yml) without request bodies,
+Sentry, EU (project `id-bridge`, `ID_SENTRY_DSN` in deploy/compose.yml) without request bodies,
 queries, cookies, headers, frame locals or users. `id-bridge:8000/metrics` (edge network only)
 counts `id_sign_ins_total{service}`, `id_idp_sign_ins_total{provider}` and
 `id_sign_in_errors_total{provider,stage}`; labels are kinds, never people.

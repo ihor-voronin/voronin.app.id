@@ -1,9 +1,9 @@
-"""Errors to stats.voronin.app (GlitchTip, through the Sentry SDK) and the counters for /metrics.
+"""Errors to Sentry (EU region, the project id-bridge) and the counters for /metrics.
 
 Errors (voronin.app.stats docs/errors.md): only when ID_SENTRY_DSN is set (prod, deploy/compose.yml),
 5xx only, no traces. id.voronin.app handles accounts, so nothing personal leaves: no request body,
 query, cookies or headers (codes, tokens and session ids live there), no frame locals, no user;
-GlitchTip strips emails, `sub`, Telegram ids and tokens again before it stores anything.
+Sentry's organisation scrubs IPs, emails, `sub`, user ids and tokens again before it stores anything.
 
 Metrics: a few counters in Prometheus' text format, scraped by stats on id-bridge:8000/metrics
 inside the edge network (Caddy doesn't route /metrics to id-bridge). Labels are kinds, never people:
