@@ -44,8 +44,7 @@ on it to the sign-in page (deploy/site.caddy), and the switch arrow on its avata
 (deploy/login/one-account.css). Another account means «Вийти», then signing in with it.
 
 **The console is for admins only** (docs/accounts.md, "The console: admins only"): id-bridge's gate
-in front of `/ui/console` and ZITADEL's own role check (`console` on the project ZITADEL,
-`projectRoleCheck`). Everyone else has the account page.
+in front of `/ui/console`. Everyone else has the account page.
 
 **The account page** (`https://id.voronin.app/account`, [docs/accounts.md](docs/accounts.md)): the
 person's sign-in methods, "Прив'язати …" for each provider, unlinking, and merging two accounts

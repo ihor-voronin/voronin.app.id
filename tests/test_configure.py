@@ -22,11 +22,6 @@ class FakeZitadel:
         self.executions: list[dict] = []
         self.writes: list[tuple[str, str]] = []
         self.projects: dict[str, str] = {"1": "ZITADEL"}  # id -> name; every instance has the console's project
-        self.project_flags: dict[str, dict] = {"1": {"name": "ZITADEL"}}
-        self.project_roles: dict[str, list[str]] = {}
-        self.iam_members: list[dict] = [{"userId": "owner-1", "userType": "TYPE_HUMAN"},
-                                        {"userId": "configure-1", "userType": "TYPE_MACHINE"}]  # fmt: skip
-        self.user_grants: dict[tuple[str, str], dict] = {}  # (user, project) -> {"id", "roleKeys"}
         self.apps: dict[str, dict] = {}  # app id -> {"name", "project", "oidcConfig"}
         self.machines: dict[str, str] = {}  # id -> user name
         self.members: dict[str, list[str]] = {}
@@ -67,8 +62,7 @@ class FakeZitadel:
         if (method, path) == ("POST", "/admin/v1/policies/label/_activate"):
             self.label_active = dict(self.label_preview)
             return httpx.Response(200, json={})
-        answer = (self._account(method, path, body) or self._login_policy(method, path, body)
-                  or self._console(method, path, body))  # fmt: skip
+        answer = self._account(method, path, body) or self._login_policy(method, path, body)
         if answer is not None:
             return answer
         if (method, path) == ("POST", "/admin/v1/idps/templates/_search"):
@@ -116,38 +110,6 @@ class FakeZitadel:
             self.executions = [e for e in self.executions if e["condition"] != body["condition"]] + [body]
             return httpx.Response(200, json={})
         return httpx.Response(404, json={"message": f"unexpected {method} {path}"})
-
-    def _console(self, method: str, path: str, body: dict) -> httpx.Response | None:  # noqa: PLR0911
-        parts = path.split("/")
-        if method == "POST" and path.endswith("/roles/_search"):
-            keys = self.project_roles.get(parts[4], [])
-            return httpx.Response(200, json={"result": [{"key": k} for k in keys]} if keys else {})
-        if method == "POST" and path.startswith("/management/v1/projects/") and path.endswith("/roles"):
-            self.project_roles.setdefault(parts[4], []).append(body["roleKey"])
-            return httpx.Response(200, json={})
-        if (method, path) == ("POST", "/admin/v1/members/_search"):
-            return httpx.Response(200, json={"result": self.iam_members})
-        if (method, path) == ("POST", "/management/v1/users/grants/_search"):
-            user = body["queries"][0]["userIdQuery"]["userId"]
-            project = body["queries"][1]["projectIdQuery"]["projectId"]
-            grant = self.user_grants.get((user, project))
-            return httpx.Response(200, json={"result": [grant]} if grant else {})
-        if method == "POST" and path.startswith("/management/v1/users/") and path.endswith("/grants"):
-            if not set(body["roleKeys"]) <= set(self.project_roles.get(body["projectId"], [])):
-                return httpx.Response(400, json={"message": "role not found"})
-            self.user_grants[(parts[4], body["projectId"])] = {"id": next(self.ids), "roleKeys": body["roleKeys"]}
-            return httpx.Response(200, json={})
-        if method == "PUT" and "/grants/" in path:
-            grant = next(g for g in self.user_grants.values() if g["id"] == parts[6])
-            grant["roleKeys"] = body["roleKeys"]
-            return httpx.Response(200, json={})
-        if method == "GET" and path.startswith("/management/v1/projects/"):
-            flags = {k: v for k, v in self.project_flags[parts[4]].items() if v is not False}
-            return httpx.Response(200, json={"project": {"id": parts[4], **flags}})
-        if method == "PUT" and path.startswith("/management/v1/projects/"):
-            self.project_flags[parts[4]] = body
-            return httpx.Response(200, json={})
-        return None
 
     def _login_policy(self, method: str, path: str, body: dict) -> httpx.Response | None:
         if (method, path) == ("GET", "/admin/v1/policies/login"):
@@ -519,32 +481,3 @@ def test_branding_colour_drift_is_put_back(fake, zitadel, tmp_path: Path):
     assert fake.label_active["primaryColorDark"] == "#6ad7e5"
     assert fake.uploads == []  # the logo and icon stay
     assert "branding: colours of voronin.app «Сигнал»" in report
-
-
-def test_console_only_for_human_instance_members(fake, zitadel, tmp_path: Path):
-    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
-    assert fake.project_roles["1"] == ["console"]
-    assert fake.user_grants[("owner-1", "1")]["roleKeys"] == ["console"]
-    assert ("configure-1", "1") not in fake.user_grants  # machines use PATs, not the console
-    assert fake.project_flags["1"] == {"name": "ZITADEL", "projectRoleCheck": True}
-    assert "console: only admins (projectRoleCheck on)" in report
-    # The grant comes before the check, and a second run changes nothing.
-    writes = [w for w in fake.writes if "/projects/1" in w[1] or "/grants" in w[1]]
-    assert writes[-1] == ("PUT", "/management/v1/projects/1")
-    fake.writes.clear()
-    configure(zitadel, SETTINGS, tmp_path / "prod.env")
-    assert fake.writes == []
-
-
-def test_console_role_added_to_an_existing_grant(fake, zitadel, tmp_path: Path):
-    fake.project_roles["1"] = ["console", "other"]
-    fake.user_grants[("owner-1", "1")] = {"id": "g1", "roleKeys": ["other"]}
-    configure(zitadel, SETTINGS, tmp_path / "prod.env")
-    assert fake.user_grants[("owner-1", "1")]["roleKeys"] == ["console", "other"]
-
-
-def test_console_check_stays_off_without_a_human_admin(fake, zitadel, tmp_path: Path):
-    fake.iam_members = [{"userId": "configure-1", "userType": "TYPE_MACHINE"}]
-    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
-    assert "projectRoleCheck" not in fake.project_flags["1"]
-    assert "console: no human instance member, the role check stays off" in report

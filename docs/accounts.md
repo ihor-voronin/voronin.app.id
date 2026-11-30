@@ -21,21 +21,21 @@ are hidden from everyone else for now (Not yet, below).
 
 ## The console: admins only
 
-Two locks, so that nobody but an admin opens https://id.voronin.app/ui/console:
+Nobody but an admin opens https://id.voronin.app/ui/console:
 
-1. **id-bridge's gate** (the friendly one). Caddy asks `GET /account/gate/console`
-   (`forward_auth`, deploy/site.caddy) before every page of `/ui/console`. The account page's
-   cookie says whether its person is an admin (checked at sign-in, kept for the cookie's hour).
-   An admin goes through; nobody signed in goes to the account page's sign-in and back to the
-   console page; anyone else gets «Консоль доступна лише адміністратору» with a link to their
-   account. Only pages are checked (`Sec-Fetch-Dest: document`): the console's scripts are
-   ZITADEL's public code. The bare `https://id.voronin.app/` goes to `/account`, not to the console.
-2. **ZITADEL's own check** (the hard one). `id-configure` adds the role `console` to the project
-   ZITADEL (the console's own project), grants it to every human instance member and turns on
-   `projectRoleCheck` there: ZITADEL then gives the console a token only to them, so the console's
-   data stays closed even past the gate. A new admin needs `id-configure` run again. With no human
-   instance member the check stays off (it would lock everyone out). Undo by hand: the project
-   ZITADEL → General → "Check authorization on Authentication" off.
+- **id-bridge's gate.** Caddy asks `GET /account/gate/console` (`forward_auth`, deploy/site.caddy)
+  before every page of `/ui/console`. The account page's cookie says whether its person is an
+  admin (checked at sign-in, kept for the cookie's hour). An admin goes through; nobody signed in
+  goes to the account page's sign-in and back to the console page; anyone else gets «Консоль
+  доступна лише адміністратору» with a link to their account. Only pages are checked
+  (`Sec-Fetch-Dest: document`): the console's scripts are ZITADEL's public code. The bare
+  `https://id.voronin.app/` goes to `/account`, not to the console.
+- **ZITADEL's own permissions** decide what the console can read or change: without a membership a
+  person sees only their own profile there, as in any ZITADEL.
+- **Not used: `projectRoleCheck` on the project ZITADEL** (a role `console` for admins only). Tried
+  on 2026-11-30: ZITADEL v4.20.0 then refused every sign-in of people without that role, the
+  services' included (dnd.voronin.app: `Errors.User.GrantRequired` on the callback), so it was
+  turned off within minutes. Don't turn it on again.
 
 ## Providers
 

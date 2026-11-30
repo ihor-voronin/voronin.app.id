@@ -442,9 +442,9 @@ def console_gate(request: Request, ctx: Ctx) -> Response:
     """Caddy's forward_auth before /ui/console (deploy/site.caddy): 2xx lets the request through.
 
     Only pages are checked (Sec-Fetch-Dest: document, or no such header): the console's scripts are
-    ZITADEL's public code, and its data needs a token, which ZITADEL gives only to admins (the role
-    `console` on the project ZITADEL with projectRoleCheck, id-configure). Not signed in: the page's
-    sign-in, then back. Signed in as someone else: a page saying the console is for the admin."""
+    ZITADEL's public code, and what it shows or changes is ZITADEL's own permission check (a person
+    without a membership sees only their own profile there). Not signed in: the page's sign-in, then
+    back. Signed in as someone else: a page saying the console is for the admin."""
     if request.headers.get("sec-fetch-dest", "document") != "document":
         return Response(status_code=204)
     if ctx is None:
