@@ -98,11 +98,12 @@ def test_login_round_trip(client, api):
     page = client.get("/account")
     assert page.status_code == 200
     assert "a@gmail.com" in text(page)
-    linking = text(page).split("Додати спосіб входу")[1].split("Є ще один акаунт?")[0]
+    rows = text(page).split("Способи входу</h2>")[1].split("Є ще один акаунт?")[0]
     # Google is linked: shown as linked (with whose it is), not offered; Telegram and Discord are offered.
-    assert linking.count("Прив'язати</button>") == 2
-    assert linking.count("✓ прив'язано") == 1 and "a@gmail.com" in linking
-    assert "Додати спосіб входу" in text(page) and "Є ще один акаунт?" in text(page)
+    assert rows.count("Прив'язати</button>") == 2
+    assert rows.count("vo-method-state\">Прив'язано") == 1 and "a@gmail.com" in rows
+    assert rows.index("Google") < rows.index("Telegram") < rows.index("Discord")  # the brand's order
+    assert "Є ще один акаунт?" in text(page)
 
 
 def test_callback_with_wrong_state_refused(client):
@@ -317,8 +318,35 @@ def test_everything_linked_still_explains_merging(client, api):
     sign_in(client)
     page = text(client.get("/account"))
     assert "Усі доступні способи входу вже прив'язані." in page
-    linking = page.split("Додати спосіб входу")[1].split("Є ще один акаунт?")[0]
-    assert "Прив'язати</button>" not in linking and linking.count("✓ прив'язано") == 3
+    rows = page.split("Способи входу</h2>")[1].split("Є ще один акаунт?")[0]
+    assert "Прив'язати</button>" not in rows and rows.count("vo-method-state\">Прив'язано") == 3
+
+
+def test_account_page_dates_and_the_only_way_in(client, api):
+    api.add("me", "2026-03-12T10:00:00Z", TG_A)
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert "створений 12 березня 2026" in page and "2026-03-12" not in page
+    # The last way in can't be unlinked: no unlink form, a disabled button with the reason next to it.
+    assert 'action="/account/unlink"' not in page
+    assert "disabled" in page and "Це єдиний спосіб входу" in page
+
+
+def test_notice_after_an_action(client, api):
+    api.add("me", "2026-01-01", TG_A, GOOGLE_A)
+    sign_in(client)
+    page = text(client.get("/account?done=linked"))
+    assert 'class="vo-notice vo-notice-ok" role="status"' in page and "Спосіб входу прив'язано" in page
+    assert 'role="status"' not in text(client.get("/account?done=nonsense"))
+
+
+def test_state_pages_are_notices(client):
+    client.get("/account/login")
+    failed = text(client.get("/account/callback?code=the-code&state=forged"))
+    assert 'vo-notice-error" role="alert"' in failed and "Вхід не вдався або застарів" in failed
+    signed_out = text(client.get("/account/signed-out"))
+    assert 'vo-notice-info" role="status"' in signed_out and "Ви вийшли" in signed_out
+    assert 'href="/account/login"' in signed_out
 
 
 def test_telegram_logo_asset(client):

@@ -51,7 +51,7 @@ app.include_router(account_router)
 @app.exception_handler(ZitadelError)
 async def zitadel_failed(request: Request, exc: ZitadelError) -> HTMLResponse:
     log.error("%s: ZITADEL call failed: %s", request.url.path, exc)
-    return message("Сервер входу зараз не відповідає як слід. Спробуйте трохи пізніше.", status=502, back=True)
+    return message("Сервер входу зараз не відповідає", "Спробуйте трохи пізніше.", status=502, back=True)
 
 
 DEFAULT_EMAIL_DOMAIN = "users.id.voronin.app"

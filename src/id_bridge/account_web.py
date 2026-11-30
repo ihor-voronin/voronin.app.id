@@ -15,7 +15,7 @@ import os
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
 from importlib.resources import files
 from typing import Annotated, Any
@@ -41,13 +41,18 @@ LOGIN_COOKIE = "__Host-id-account-login"
 SESSION_SECONDS = 3600
 LOGIN_SECONDS = 600
 FRESH_SECONDS = 600  # both proofs of a merge, as in the concept
+# The Notice after an action: tone, title (what happened), text (what it means now).
 NOTICES = {
-    "linked": "Спосіб входу прив'язано.",
-    "already": "Цей спосіб входу вже прив'язаний до вашого акаунта.",
-    "unlinked": "Спосіб входу відв'язано.",
-    "merged": "Акаунти об'єднано.",
+    "linked": ("ok", "Спосіб входу прив'язано", "Тепер можна входити будь-яким із прив'язаних способів."),
+    "already": ("info", "Цей спосіб входу вже прив'язаний", "Він і так веде у ваш акаунт. Нічого не змінено."),
+    "unlinked": ("ok", "Спосіб входу відв'язано", "Ним більше не можна увійти в цей акаунт."),
+    "merged": ("ok", "Акаунти об'єднано", "Усі способи входу тепер ведуть у цей акаунт."),
 }
-METHOD_LABELS = {"AUTHENTICATION_METHOD_TYPE_PASSWORD": "Пароль", "AUTHENTICATION_METHOD_TYPE_PASSKEY": "Passkey"}
+METHOD_LABELS = {"AUTHENTICATION_METHOD_TYPE_PASSWORD": "Пароль", "AUTHENTICATION_METHOD_TYPE_PASSKEY": "Ключ доступу"}
+# The brand's order of providers (Google first); other kinds go after, a password or passkey last.
+ORDER = ("google", "telegram", "discord")
+MONTHS = ("січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня",
+          "листопада", "грудня")  # fmt: skip
 
 templates = Environment(loader=PackageLoader("id_bridge", "templates"), autoescape=select_autoescape(["html"]))
 
@@ -140,17 +145,24 @@ Ctx = Annotated[Context | None, Depends(account_context)]
 # Pages and cookies -------------------------------------------------------------------------
 
 
+def render(name: str, **values: Any) -> str:
+    return templates.get_template(name).render(year=datetime.now(UTC).year, **values)
+
+
 def page(name: str, status: int = 200, **values: Any) -> HTMLResponse:
-    html = templates.get_template(name).render(**values)
-    return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(render(name, **values), status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def message(text: str, *, status: int = 200, title: str = "Акаунт", **values: Any) -> HTMLResponse:
-    return page("message.html", status=status, title=title, text=text, **values)
+def message(title: str, text: str = "", *, status: int = 200, tone: str = "", **values: Any) -> HTMLResponse:
+    """A state page: one Notice (the title says what happened, the text what to do) and its actions.
+
+    The tone is `error` for a failed request and `info` otherwise, unless given (`warn`, `ok`)."""
+    notice = {"tone": tone or ("error" if status >= 400 else "info"), "title": title, "text": text}
+    return page("message.html", status=status, title="Акаунт", notice=notice, **values)
 
 
 def not_configured() -> HTMLResponse:
-    return message("Сторінка акаунта ще не налаштована.", status=503)
+    return message("Сторінка акаунта ще не налаштована", "Спробуйте трохи пізніше.", status=503)
 
 
 def read_session(request: Request, ctx: Context) -> dict[str, Any] | None:
@@ -185,20 +197,41 @@ def post_allowed(request: Request, session: dict[str, Any], csrf: str) -> bool:
 
 
 def day(created: str) -> str:
+    """A date as people write it: «12 березня 2026»."""
     try:
-        return datetime.fromisoformat(created.replace("Z", "+00:00")).strftime("%d.%m.%Y")
+        moment = datetime.fromisoformat(created.replace("Z", "+00:00"))
     except ValueError:
         return ""
+    return f"{moment.day} {MONTHS[moment.month - 1]} {moment.year}"
+
+
+def _kind(idps: Idps, idp_id: str) -> str:
+    provider = idps.provider(idp_id)
+    return provider.kind if provider else "other"
+
+
+def _order(row: dict[str, Any]) -> int:
+    return ORDER.index(row["kind"]) if row["kind"] in ORDER else len(ORDER) + (row["kind"] == "key")
 
 
 def methods(user: User, idps: Idps) -> list[dict[str, Any]]:
+    """The user's sign-in methods, Google first: linked IdPs, then a password or passkey (kind `key`)."""
     rows = [
-        {"label": idps.label(item.idp_id), "name": item.username, "idp_id": item.idp_id,
-         "external_id": item.external_id, "can_unlink": accounts.can_unlink(user, item)}
+        {"kind": _kind(idps, item.idp_id), "label": idps.label(item.idp_id), "name": item.username, "linked": True,
+         "idp_id": item.idp_id, "external_id": item.external_id, "can_unlink": accounts.can_unlink(user, item)}
         for item in user.links
     ]  # fmt: skip
-    rows += [{"label": label, "name": ""} for method, label in METHOD_LABELS.items() if method in user.methods]
-    return rows
+    rows += [{"kind": "key", "label": label, "name": "", "linked": True}
+             for method, label in METHOD_LABELS.items() if method in user.methods]  # fmt: skip
+    return sorted(rows, key=_order)
+
+
+def method_rows(user: User, idps: Idps) -> list[dict[str, Any]]:
+    """The account page's MethodRows: every provider of this instance, linked or not, Google first."""
+    linked = {item.idp_id for item in user.links}
+    offers = [{"kind": p.kind, "label": p.label, "name": "", "linked": False}
+              for idp_id, p in idps.by_id.items() if idp_id not in linked]  # fmt: skip
+    return sorted(methods(user, idps) + offers, key=_order)
 
 
 def card(user: User, idps: Idps) -> dict[str, Any]:
@@ -226,14 +259,13 @@ def account(request: Request, ctx: Ctx, done: str = "") -> Response:
             return drop_session(to_login())
         raise
     if not user.active:
-        return drop_session(message("Цей акаунт об'єднано з іншим або вимкнено. Увійдіть ще раз.", login=True))
+        return drop_session(message("Цей акаунт об'єднано з іншим або вимкнено", "Увійдіть ще раз.", login=True))
     # Every provider of this instance: a linked one shows as linked (with whose it is), not as an offer.
-    names = {item.idp_id: item.username for item in user.links}
-    providers = [{"kind": p.kind, "label": p.label, "linked": idp_id in names, "name": names.get(idp_id, "")}
-                 for idp_id, p in ctx.idps.by_id.items()]  # fmt: skip
-    can_link = [p for p in providers if not p["linked"]]
-    return page("account.html", user=card(user, ctx.idps), providers=providers, can_link=can_link,
-                notice=NOTICES.get(done, ""), csrf=session["csrf"])  # fmt: skip
+    rows = method_rows(user, ctx.idps)
+    tone, title, text = NOTICES.get(done, ("", "", ""))
+    notice = {"tone": tone, "title": title, "text": text} if title else None
+    return page("account.html", user=card(user, ctx.idps), rows=rows, can_link=any(not r["linked"] for r in rows),
+                notice=notice, csrf=session["csrf"])  # fmt: skip
 
 
 @router.get("/account/login")
@@ -256,12 +288,12 @@ async def callback(request: Request, ctx: Ctx, code: str = "", state: str = "") 
         return not_configured()
     pending = signed.loads(request.cookies.get(LOGIN_COOKIE), ctx.cookie_key, now=now())
     if not pending or not code or not secrets.compare_digest(state, str(pending.get("state", ""))):
-        return message("Вхід не вдався або застарів. Спробуйте ще раз.", status=400, login=True)
+        return message("Вхід не вдався або застарів", "Спробуйте ще раз.", status=400, login=True)
     try:
         claims, id_token = await run_in_threadpool(ctx.oidc.exchange, code, pending["verifier"], pending["nonce"])
     except (httpx.HTTPError, jwt.PyJWTError, KeyError, ValueError) as exc:
         log.warning("account sign-in failed: %s", type(exc).__name__)
-        return message("Вхід не вдався. Спробуйте ще раз.", status=400, login=True)
+        return message("Не вдалося увійти", "Спробуйте ще раз.", status=400, login=True)
     old = read_session(request, ctx)
     session = {"sub": claims["sub"], "auth_time": int(claims.get("auth_time") or now()),
                "csrf": secrets.token_urlsafe(24), "id_token": id_token}  # fmt: skip
@@ -280,10 +312,10 @@ def start_link(request: Request, ctx: Ctx, kind: Annotated[str, Form()], csrf: A
     if session is None:
         return to_login()
     if not post_allowed(request, session, csrf):
-        return message("Запит відхилено. Оновіть сторінку й спробуйте ще раз.", status=403)
+        return message("Запит відхилено", "Оновіть сторінку й спробуйте ще раз.", status=403, back=True)
     idp_id = ctx.idps.idp_id(kind)
     if idp_id is None:
-        return message("Такого способу входу немає.", status=400)
+        return message("Такого способу входу немає", "Виберіть інший на сторінці акаунта.", status=400, back=True)
     auth_url, intent_id = ctx.api.start_intent(idp_id, f"{ctx.base_url}/account/link/done",
                                                f"{ctx.base_url}/account/link/failed")  # fmt: skip
     session["intent"] = {"id": intent_id, "idp": idp_id, "at": int(now())}
@@ -301,11 +333,12 @@ def link_done(request: Request, ctx: Ctx, id: str = "", token: str = "") -> Resp
     # Only the intent this session started, and only fresh: else someone else's identity could be
     # slipped in through a callback link.
     if not id or id != pending.get("id") or not fresh(pending.get("at")):
-        return save_session(message("Посилання прив'язки недійсне або застаріло. Почніть ще раз.", status=400,
-                                    back=True), ctx, session)  # fmt: skip
+        return save_session(message("Посилання прив'язки недійсне або застаріло", "Почніть прив'язку ще раз.",
+                                    status=400, back=True), ctx, session)  # fmt: skip
     intent = ctx.api.retrieve_intent(id, token)
     if intent.idp_id != pending.get("idp"):
-        return save_session(message("Прив'язка не вдалася. Почніть ще раз.", status=400, back=True), ctx, session)
+        return save_session(message("Не вдалося прив'язати спосіб входу", "Почніть прив'язку ще раз.", status=400,
+                                    back=True), ctx, session)  # fmt: skip
     current = ctx.api.user(session["sub"])
     decision = accounts.decide_link(current, intent)
     label = ctx.idps.label(intent.idp_id)
@@ -316,13 +349,15 @@ def link_done(request: Request, ctx: Ctx, id: str = "", token: str = "") -> Resp
     if decision is LinkDecision.ALREADY:
         return save_session(redirect("/account?done=already"), ctx, session)
     if decision is LinkDecision.TYPE_TAKEN:
-        text = f"У вашому акаунті вже є інший {label}. Спершу відв'яжіть його, потім прив'яжіть новий."
-        return save_session(message(text, back=True), ctx, session)
+        text = "Спершу відв'яжіть його, потім прив'яжіть новий."
+        return save_session(message(f"У вашому акаунті вже є інший {label}", text, tone="warn", back=True), ctx,
+                            session)  # fmt: skip
     other = ctx.api.user(intent.user_id)
     try:
         accounts.plan_merge(current, other, ctx.idps)
     except MergeRefused as refusal:
-        return save_session(message(f"Цей {label} належить іншому акаунту. {refusal}", back=True), ctx, session)
+        return save_session(message(f"Цей {label} належить іншому акаунту", str(refusal), tone="warn", back=True),
+                            ctx, session)  # fmt: skip
     session["merge"] = {
         "other": other.id,
         "at": int(now()),
@@ -333,25 +368,28 @@ def link_done(request: Request, ctx: Ctx, id: str = "", token: str = "") -> Resp
 
 @router.get("/account/link/failed")
 def link_failed() -> Response:
-    return message("Вхід у сервіс не завершено. Нічого не змінено.", back=True)
+    return message("Прив'язку не завершено", "Вхід перервано, нічого не змінено. Спробуйте ще раз.", tone="warn",
+                   back=True)  # fmt: skip
 
 
 def _merge_state(ctx: Context, session: dict[str, Any]) -> tuple[accounts.MergePlan, User] | Response:
     pending = session.get("merge") or {}
     if not fresh(pending.get("at")):
         session.pop("merge", None)
-        return save_session(message("Час на підтвердження минув. Почніть прив'язку ще раз.", back=True), ctx, session)
+        return save_session(message("Час на підтвердження минув", "Почніть прив'язку ще раз.", tone="warn",
+                                    back=True), ctx, session)  # fmt: skip
     current, other = ctx.api.user(session["sub"]), ctx.api.user(pending["other"])
     # Done only when the alias is also switched off: a merge that stopped halfway has `merged_into`
     # already (its first step) and must stay repeatable.
     if any(accounts.MERGED_INTO in u.metadata and not u.active for u in (current, other)):
         session.pop("merge", None)
-        return save_session(message("Ці акаунти вже об'єднано. Увійдіть ще раз.", login=True), ctx, session)
+        return save_session(message("Ці акаунти вже об'єднано", "Увійдіть ще раз.", login=True), ctx, session)
     try:
         return accounts.plan_merge(current, other, ctx.idps), current
     except MergeRefused as refusal:
         session.pop("merge", None)
-        return save_session(message(str(refusal), back=True), ctx, session)
+        return save_session(message("Ці акаунти не можна об'єднати", str(refusal), tone="warn", back=True), ctx,
+                            session)  # fmt: skip
 
 
 @router.get("/account/merge")
@@ -380,7 +418,7 @@ def merge(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response:
     if session is None:
         return to_login()
     if not post_allowed(request, session, csrf):
-        return message("Запит відхилено. Оновіть сторінку й спробуйте ще раз.", status=403)
+        return message("Запит відхилено", "Оновіть сторінку й спробуйте ще раз.", status=403, back=True)
     if not fresh(session.get("auth_time")):
         return to_login("/account/merge", fresh=True)
     state = _merge_state(ctx, session)
@@ -396,9 +434,9 @@ def merge(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response:
     session.pop("merge", None)
     if plan.survivor.id == current.id:
         return save_session(redirect("/account?done=merged"), ctx, session)
-    text = (f"Акаунти об'єднано. Лишився старший акаунт ({plan.survivor.display_name}, від "
-            f"{day(plan.survivor.created)}). Увійдіть ще раз будь-яким його способом входу.")  # fmt: skip
-    return drop_session(message(text, login=True))
+    text = (f"Лишився старший акаунт: {plan.survivor.display_name}, створений {day(plan.survivor.created)}. "
+            "Увійдіть ще раз будь-яким його способом входу.")  # fmt: skip
+    return drop_session(message("Акаунти об'єднано", text, tone="ok", login=True))
 
 
 @router.post("/account/merge/cancel")
@@ -422,13 +460,13 @@ def unlink(request: Request, ctx: Ctx, idp_id: Annotated[str, Form()], external_
     if session is None:
         return to_login()
     if not post_allowed(request, session, csrf):
-        return message("Запит відхилено. Оновіть сторінку й спробуйте ще раз.", status=403)
+        return message("Запит відхилено", "Оновіть сторінку й спробуйте ще раз.", status=403, back=True)
     user = ctx.api.user(session["sub"])
     target = next((x for x in user.links if (x.idp_id, x.external_id) == (idp_id, external_id)), None)
     if target is None:
         return redirect("/account")
     if not accounts.can_unlink(user, target):
-        return message("Це єдиний спосіб входу в акаунт. Спершу прив'яжіть інший.", back=True)
+        return message("Це єдиний спосіб входу в акаунт", "Спершу прив'яжіть інший.", tone="warn", back=True)
     accounts.unlink(ctx.api, ctx.idps, user, target)
     log.info("account %s: unlinked %s", user.id, ctx.idps.label(idp_id))
     return redirect("/account?done=unlinked")
@@ -473,4 +511,4 @@ def asset(name: str) -> Response:
 
 @router.get("/account/signed-out")
 def signed_out() -> Response:
-    return message("Ви вийшли.", login=True)
+    return message("Ви вийшли", "Щоб повернутися до акаунта, увійдіть ще раз.", login=True)
