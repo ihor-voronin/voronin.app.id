@@ -754,7 +754,10 @@ ASSETS = {
     "tokens.css": "text/css; charset=utf-8",
     "components.css": "text/css; charset=utf-8",
     "iv.svg": "image/svg+xml",
-    "iv-app-icon.svg": "image/svg+xml",  # the header mark (voronin.app.brand assets/icons/iv-app-icon.svg)
+    "iv-app-icon.svg": "image/svg+xml",
+    # Roboto Medium (OFL) for the provider buttons on Login v2's page (deploy/login/login-card.css).
+    "roboto-cyrillic-500-normal.woff2": "font/woff2",
+    "roboto-latin-500-normal.woff2": "font/woff2",  # the header mark (voronin.app.brand assets/icons/iv-app-icon.svg)
     "iv-16.svg": "image/svg+xml",
     "apple-touch-icon.png": "image/png",
     "voronin-app-logo.svg": "image/svg+xml",

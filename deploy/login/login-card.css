@@ -13,3 +13,42 @@ p:has(> span[data-i18n-key="idp.orSignInWith"]) {
 form:has(input[name="provider"][value="google"]) {
   order: -1;
 }
+
+/* The provider buttons as the brand's ProviderButton: Google's dark button, Telegram in the same
+ * neutral form, 44 px, radius 6, a 20 px mark, Roboto Medium 14/20 (served by id-bridge, OFL). */
+@font-face { font-family: "Roboto"; font-weight: 500; font-display: swap;
+  src: url("/account/assets/roboto-cyrillic-500-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Roboto"; font-weight: 500; font-display: swap;
+  src: url("/account/assets/roboto-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+form:has(input[name="provider"]) button {
+  height: 44px !important;
+  padding: 0 12px !important;
+  border: 1px solid #8e918f !important;
+  border-radius: 6px !important;
+  background: #131314 !important;
+  color: #e3e3e3 !important;
+  font: 500 14px/20px Roboto, "Segoe UI", system-ui, sans-serif !important;
+}
+form:has(input[name="provider"]) button:hover { box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+form:has(input[name="provider"]) button svg { width: 20px !important; height: 20px !important; flex: none; }
+form:has(input[name="provider"][value="oidc"]) button > div > div::before {
+  width: 20px !important;
+  height: 20px !important;
+  background-size: 20px 20px !important;
+}
+/* Both buttons laid out alike: the mark and the name together in the middle, 12 px apart. */
+form:has(input[name="provider"]) button > div > div {
+  justify-content: center !important;
+  gap: 12px !important;
+}
+form:has(input[name="provider"]) button > div > div > div {
+  width: 20px !important;
+  height: 20px !important;
+}
+form:has(input[name="provider"]) button > div > div > span {
+  width: auto !important;
+  margin-left: 0 !important;
+  text-align: left !important;
+}
