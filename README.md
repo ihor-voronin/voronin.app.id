@@ -35,6 +35,14 @@ policy (`allowRegister`), so Login v2 has no «register» link and refuses that 
 come only through a provider (IdP auto-creation doesn't depend on it). Signing in with a
 password stays, for the instance admin.
 
+**The sign-in page is the brand's LoginCard** (`account_web.signin`, `templates/signin.html`): Caddy
+sends Login v2's first page of a service's sign-in (`/ui/v2/login/loginname?requestId=oidc_…`) to
+id-bridge, which draws voronin.app.brand's LoginCard: «Після входу повернетесь на <service>»
+(the client id Caddy keeps from `/oauth/v2/authorize` in the `id_client` cookie, named by
+`ID_SERVICES`), Google and Telegram. A button starts the IdP intent as Login v2's own would, with
+Login v2's `/idp/<type>/process` as its return, so every later step stays Login v2's.
+`?classic=1` on that address shows Login v2's own page instead.
+
 **One account per browser** (`src/id_bridge/single_account.py`): Login v2 would keep every
 account a browser signed in to and offer a picker. The async target on the event
 `session.user.checked` makes the bridge end that browser's sessions of other accounts, so a

@@ -42,6 +42,32 @@ Disallow: /
 	@login_accounts path /ui/v2/login/accounts /ui/v2/login/accounts/*
 	redir @login_accounts /ui/v2/login/loginname?{query} 302
 
+	# Which service asked for the sign-in, for the sign-in page's «Після входу повернетесь на»
+	# (account_web.signin_service): the client id of the authorize request, only a well-formed one,
+	# for 15 minutes and only for Login v2's pages. ZITADEL answers the request as always.
+	@authorize {
+		path /oauth/v2/authorize
+		expression {query.client_id}.matches("^[0-9]{1,30}$")
+	}
+	handle @authorize {
+		header +Set-Cookie "id_client={query.client_id}; Path=/ui/v2/login; Max-Age=900; Secure; HttpOnly; SameSite=Lax"
+		reverse_proxy h2c://id-zitadel:8080
+	}
+
+	# Login v2's first page for a service's sign-in is id-bridge's: the brand's LoginCard
+	# (account_web.signin). Its buttons start the IdP as Login v2's own would, and every later step
+	# (the IdP's return, sign-up, the way back to the service) stays Login v2's.
+	# ?classic=1 keeps Login v2's own page, should the card ever need to step aside.
+	@signin_card {
+		method GET
+		path /ui/v2/login/loginname
+		expression {query.requestId}.startsWith("oidc_") && {query.classic} == ""
+	}
+	handle @signin_card {
+		rewrite * /account/signin?{query}
+		reverse_proxy id-bridge:8000
+	}
+
 	# Login v2's stylesheets carry our patches (deploy/login/*.css) but keep Next.js's file names and
 	# its year-long `immutable`: a browser would keep an old patch. They're revalidated instead.
 	@login_css path /ui/v2/login/_next/static/chunks/*.css

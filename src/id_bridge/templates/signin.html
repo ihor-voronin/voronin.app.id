@@ -1,0 +1,40 @@
+{#- The sign-in page: the brand's LoginCard (voronin.app.brand components/voronin.js, docs/components/LoginCard.md),
+    centred on the plain background, SiteFooter below. Login v2's loginname page for a service's request
+    (deploy/site.caddy); the buttons start the IdP the way Login v2's own would (account_web.signin_start). -#}
+{% extends "base.html" %}
+{% import "brand.html" as brand %}
+{% block style %}
+  @font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url({{ asset("roboto-cyrillic-500-normal.woff2") }}) format("woff2");
+               unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url({{ asset("roboto-latin-500-normal.woff2") }}) format("woff2");
+               unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  /* The card 64 px from the top on a desktop, 24 px on a phone (LoginCard.md). */
+  .signin-main { display: flex; justify-content: center; align-items: flex-start; padding: 64px var(--space-4) var(--space-8); }
+  .vo-login-brand img { display: block; }
+  .vo-login-title { font-size: 32px; line-height: 38px; }
+  @media (max-width: 420px) { .signin-main { padding-top: 24px; } }
+{% endblock %}
+{% block content %}
+<section class="vo-login" aria-labelledby="vo-login-h">
+  <div class="vo-login-brand"><img src="{{ asset("voronin-app-logo.svg") }}" alt="voronin.app" width="184" height="28"></div>
+  {%- if service %}
+  <div class="vo-login-for">
+    <span class="vo-eyebrow">Після входу повернетесь на</span>
+    <span class="vo-svc"><span class="vo-svc-dot"{% if service.accent %} style="background: {{ service.accent }}"{% endif %} aria-hidden="true"></span><span class="vo-svc-host">{{ service.host }}</span></span>
+  </div>
+  {%- endif %}
+  <h1 id="vo-login-h" class="vo-login-title">Вхід</h1>
+  <p class="vo-login-lead">Один акаунт для всіх сервісів voronin.app. Пароль не потрібен.</p>
+  {%- if error %}
+  {{ brand.notice("error", error.title, error.text) }}
+  {%- endif %}
+  <form class="vo-login-idps" method="post" action="/account/signin">
+    <input type="hidden" name="request_id" value="{{ request_id }}">
+    {%- if organization %}<input type="hidden" name="organization" value="{{ organization }}">{% endif %}
+    {%- for kind in providers %}
+    <button class="vo-idp vo-full" type="submit" name="provider" value="{{ kind }}">{{ brand.mark(kind) }}<span>Увійти через {{ {"google": "Google", "telegram": "Telegram"}[kind] }}</span></button>
+    {%- endfor %}
+  </form>
+  <p class="vo-login-fine">Входячи, ви погоджуєтесь з <a href="/privacy">політикою конфіденційності</a>.</p>
+</section>
+{% endblock %}

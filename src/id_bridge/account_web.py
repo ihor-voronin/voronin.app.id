@@ -17,6 +17,7 @@ import base64
 import hashlib
 import logging
 import os
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -528,6 +529,97 @@ def login(ctx: Ctx, next: str = "/account", fresh: str = "", idp: str = "", hint
                          max_age=LOGIN_SECONDS, now=now())  # fmt: skip
     response.set_cookie(LOGIN_COOKIE, value, max_age=LOGIN_SECONDS, secure=True, httponly=True, samesite="lax")
     return response
+
+
+# The sign-in page ---------------------------------------------------------------------------
+#
+# Login v2's first page (/ui/v2/login/loginname) for a service's OIDC request is this one: the
+# brand's LoginCard (voronin.app.brand docs/components/LoginCard.md). Caddy sends it here
+# (deploy/site.caddy); every later step (the IdP's return, sign-up, the callback to the service)
+# stays Login v2's. A button starts the IdP intent the way Login v2 itself would, with Login v2's
+# own return pages, so ZITADEL hands the result back to Login v2 and nothing else changes.
+
+REQUEST_ID = re.compile(r"oidc_V2_[0-9]{1,30}")
+ORG_ID = re.compile(r"[0-9]{1,30}")
+CLIENT_ID = re.compile(r"[0-9]{1,30}")
+CLIENT_COOKIE = "id_client"  # the client_id of the last /oauth/v2/authorize (set by Caddy)
+# The providers of the card, in its order, and Login v2's slug of each one's IdP type
+# (idpTypeToSlug: Google's own type, Telegram is a generic OIDC IdP).
+SIGNIN_PROVIDERS = {"google": "google", "telegram": "oidc"}
+PROVIDER_NAMES = {"google": "Google", "telegram": "Telegram"}
+
+
+def signin_service(request: Request) -> services.Project | None:
+    """The service that asked for this sign-in, for «Після входу повернетесь на»: Caddy keeps the
+    client_id of /oauth/v2/authorize in a cookie, ID_SERVICES names its service. None for the
+    account page's own sign-in, the console, or anyone who came straight here."""
+    client = request.cookies.get(CLIENT_COOKIE, "")
+    if not CLIENT_ID.fullmatch(client):
+        return None
+    slug = services.parse_map(os.environ.get("ID_SERVICES", "")).get(client)
+    project = services.projects().get(slug or "")
+    return None if project is None or project.slug == "id" else project
+
+
+def signin_request(request_id: str, organization: str) -> dict[str, str] | None:
+    """Login v2's request (`oidc_V2_…`) and its organization, as the query of its own pages."""
+    if not REQUEST_ID.fullmatch(request_id) or (organization and not ORG_ID.fullmatch(organization)):
+        return None
+    return {"requestId": request_id, "organization": organization}
+
+
+def broken_signin() -> HTMLResponse:
+    return message("Посилання для входу неповне", "Поверніться на сайт, з якого прийшли, і натисніть «Увійти» ще раз.",
+                   status=400, tone="error")  # fmt: skip
+
+
+def signin_page(request: Request, ctx: Context, query: dict[str, str], *, failed: str = "",
+                status: int = 200) -> HTMLResponse:  # fmt: skip
+    error = None
+    if failed:
+        error = {"title": f"Не вдалося увійти через {PROVIDER_NAMES[failed]}",
+                 "text": "Спробуйте ще раз або оберіть інший спосіб."}  # fmt: skip
+    return page("signin.html", status=status, title="Вхід", bare=True, service=signin_service(request), error=error,
+                providers=[kind for kind in SIGNIN_PROVIDERS if ctx.idps.idp_id(kind)],
+                request_id=query["requestId"], organization=query["organization"])  # fmt: skip
+
+
+def login_v2_url(ctx: Context, path: str, query: dict[str, str]) -> str:
+    return f"{ctx.base_url}/ui/v2/login{path}?{urlencode({k: v for k, v in query.items() if v})}"
+
+
+@router.get("/account/signin")
+def signin(request: Request, ctx: Ctx, requestId: str = "", organization: str = "", failed: str = "") -> Response:
+    if ctx is None:
+        return not_configured()
+    query = signin_request(requestId, organization)
+    if query is None:
+        return broken_signin()
+    return signin_page(request, ctx, query, failed=failed if failed in SIGNIN_PROVIDERS else "")
+
+
+@router.post("/account/signin")
+def signin_start(request: Request, ctx: Ctx, request_id: Annotated[str, Form()],
+                 provider: Annotated[str, Form()], organization: Annotated[str, Form()] = "") -> Response:  # fmt: skip
+    if ctx is None:
+        return not_configured()
+    query = signin_request(request_id, organization)
+    if query is None:
+        return broken_signin()
+    slug = SIGNIN_PROVIDERS.get(provider)
+    idp_id = ctx.idps.idp_id(provider) if slug else None
+    if idp_id is None:
+        return signin_page(request, ctx, query, status=400)
+    # As Login v2's own buttons: its process page finishes the sign-in, its loginname (this card)
+    # takes an error back.
+    success = login_v2_url(ctx, f"/idp/{slug}/process", query | {"postErrorRedirectUrl": "/loginname"})
+    failure = login_v2_url(ctx, "/loginname", query | {"failed": provider})
+    try:
+        auth_url, _ = ctx.api.start_intent(idp_id, success, failure)
+    except ZitadelError as error:
+        log.error("sign-in via %s: %s", provider, error)
+        return signin_page(request, ctx, query, failed=provider, status=502)
+    return redirect(auth_url)
 
 
 @router.get("/account/callback")
