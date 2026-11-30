@@ -39,6 +39,20 @@ id.voronin.app {
 		reverse_proxy id-bridge:8000
 	}
 
+	# Signing out with id_token_hint: ZITADEL ends that session itself, with no Login v2 page.
+	# Login v2's `sessions` cookie would still name the account, and the next sign-in would show
+	# the account picker with that dead session (Login v2 does it on purpose after a client's
+	# logout, zitadel#12252). One account per browser, so the cookie goes. Without the hint
+	# Login v2's logout page ends the session, and it needs the cookie for that.
+	@end_session_with_hint {
+		path /oidc/v1/end_session
+		expression {query.id_token_hint} != ""
+	}
+	handle @end_session_with_hint {
+		header +Set-Cookie "sessions=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+		reverse_proxy h2c://id-zitadel:8080
+	}
+
 	# Everything else: OIDC, the APIs (gRPC and REST), the console.
 	handle {
 		reverse_proxy h2c://id-zitadel:8080

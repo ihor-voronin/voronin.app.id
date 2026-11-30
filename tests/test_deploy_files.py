@@ -110,6 +110,18 @@ def test_site_routes():
     assert re.search(r"handle /account\* \{\s*reverse_proxy id-bridge:8000", site)
 
 
+def test_sign_out_with_hint_forgets_login_v2_sessions():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    matcher = site.split("@end_session_with_hint {\n", 1)[1].split("\n\t}\n", 1)[0]
+    assert "path /oidc/v1/end_session" in matcher
+    assert 'expression {query.id_token_hint} != ""' in matcher
+    block = site.split("handle @end_session_with_hint {\n", 1)[1].split("\n\t}\n", 1)[0]
+    assert 'header +Set-Cookie "sessions=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"' in block
+    assert "reverse_proxy h2c://id-zitadel:8080" in block
+    # Before the catch-all handle, which would otherwise take the request.
+    assert site.index("handle @end_session_with_hint") < site.index("\thandle {\n\t\treverse_proxy h2c")
+
+
 def test_login_gets_the_telegram_icon():
     login = compose()["services"]["id-login"]
     script = login["entrypoint"][-1]

@@ -73,7 +73,9 @@ A new site (lol, homebrew, media) is one more `ClientApp` row. What a client get
 
 Signing out: a client sends its id_token as `id_token_hint` to `/oidc/v1/end_session` (with
 `client_id` and `post_logout_redirect_uri`). ZITADEL then ends that session (`sid`) and comes
-straight back; without the hint Login v2 shows a page to pick which session to end.
+straight back; without the hint Login v2 shows a page to pick which session to end. On that
+request Caddy also drops Login v2's `sessions` cookie (deploy/site.caddy), so the next sign-in
+opens the sign-in page, not an account picker with the ended session.
 
 ## Names (voronin.app convention)
 
