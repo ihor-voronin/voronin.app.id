@@ -65,12 +65,24 @@ MFA_LABELS = {
 }
 # Administrative roles (memberships) as the roles section names them; others show their key.
 ADMIN_ROLE_LABELS = {
-    "IAM_OWNER": "Адміністратор id.voronin.app",
-    "IAM_OWNER_VIEWER": "Перегляд id.voronin.app",
-    "ORG_OWNER": "Власник організації voronin.app",
+    "IAM_OWNER": "Адміністратор",
+    "IAM_OWNER_VIEWER": "Перегляд",
+    "ORG_OWNER": "Власник організації",
     "ORG_USER_MANAGER": "Керування користувачами",
     "PROJECT_OWNER": "Власник проєкту",
 }
+# The services of voronin.app (voronin.app.brand tokens/projects.json): ZITADEL project name (the
+# host) -> slug (its favicon, static/project-<slug>.svg) and name.
+PROJECTS = {
+    "id.voronin.app": ("id", "Вхід"),
+    "dnd.voronin.app": ("dnd", "Лист персонажа"),
+    "homebrew.voronin.app": ("homebrew", "Homebrew"),
+    "lol.voronin.app": ("lol", "Арена"),
+    "media.voronin.app": ("media", "Сховище"),
+}
+# Role keys the services use, in people's words; a key not here shows as the key itself.
+ROLE_LABELS = {"admin": "Адміністратор", "gm": "Майстер", "player": "Гравець", "owner": "Власник"}
+ACCENT_ROLES = {"admin", "gm", "owner"}
 CONSOLE = "/ui/console"
 # The console's own project: its role `console` (id-configure) is plumbing, not a role to show.
 CONSOLE_PROJECT = "ZITADEL"
@@ -82,6 +94,17 @@ MONTHS = ("січня", "лютого", "березня", "квітня", "тр�
           "листопада", "грудня")  # fmt: skip
 
 templates = Environment(loader=PackageLoader("id_bridge", "templates"), autoescape=select_autoescape(["html"]))
+
+
+@cache
+def asset_url(name: str) -> str:
+    """/account/assets/<name>?v=<hash of its bytes>: the files are cached for a day, and a new
+    version (the brand's CSS, say) must reach browsers on the next page load, not a day later."""
+    digest = hashlib.sha256(files("id_bridge").joinpath("static", name).read_bytes()).hexdigest()[:10]
+    return f"/account/assets/{name}?v={digest}"
+
+
+templates.globals["asset"] = asset_url
 
 
 def now() -> float:
@@ -283,28 +306,45 @@ def security(user: User) -> dict[str, Any] | None:
     }
 
 
+def _service(project: str) -> dict[str, str]:
+    slug, name = PROJECTS.get(project, ("", project))
+    return {"title": name, "host": project if slug else "", "icon": f"project-{slug}.svg" if slug else ""}
+
+
 def role_rows(user: User, grants: list[tuple[str, list[str]]]) -> list[dict[str, Any]]:
-    """Read only: the person's roles per service, then (admins) the administrative roles."""
-    rows = [{"service": project, "roles": roles, "keys": True} for project, roles in grants
-            if roles and project != CONSOLE_PROJECT]  # fmt: skip
-    admin = [ADMIN_ROLE_LABELS.get(role, role) for role in user.admin_roles]
+    """Read only: a row per service with the person's roles as tags, then (admins) id.voronin.app
+    with the administrative roles. A role key without a label shows as the key, quiet and mono."""
+    rows = []
+    for project, roles in grants:
+        if not roles or project == CONSOLE_PROJECT:
+            continue
+        tags = [{"label": ROLE_LABELS[k], "tone": "accent" if k in ACCENT_ROLES else ""} if k in ROLE_LABELS
+                else {"label": k, "tone": "quiet", "key": True} for k in roles]  # fmt: skip
+        rows.append(_service(project) | {"tags": tags})
+    admin = [{"label": ADMIN_ROLE_LABELS.get(role, role), "tone": "accent"} for role in user.admin_roles]
     if admin and not user.machine:
-        rows.append({"service": "id.voronin.app", "roles": admin, "keys": False})
+        rows.append(_service("id.voronin.app") | {"tags": admin})
     return rows
 
 
-def password_problems(new: str, repeat: str, rules: dict[str, Any]) -> list[str]:
-    """What is wrong with a new password, by the instance's complexity policy, in plain words."""
+def password_errors(current: str, new: str, repeat: str, rules: dict[str, Any]) -> dict[str, str]:
+    """Each field's error, by the instance's complexity policy: what to fix, in plain words
+    («Додайте цифру.»). The mismatch belongs under the repeat field."""
+    errors = {}
+    if not current:
+        errors["current"] = "Введіть поточний пароль."
     length = int(rules.get("minLength") or 8)
-    problems = [f"щонайменше {length} символів"] if len(new) < length else []
-    checks = (("requiresUppercase", str.isupper, "велика літера"), ("requiresLowercase", str.islower, "мала літера"),
-              ("requiresNumber", str.isdigit, "цифра"))  # fmt: skip
-    problems += [what for flag, test, what in checks if rules.get(flag) and not any(map(test, new))]
+    missing = [f"щонайменше {length} символів"] if len(new) < length else []
+    checks = (("requiresUppercase", str.isupper, "велику літеру"), ("requiresLowercase", str.islower, "малу літеру"),
+              ("requiresNumber", str.isdigit, "цифру"))  # fmt: skip
+    missing += [what for flag, test, what in checks if rules.get(flag) and not any(map(test, new))]
     if rules.get("requiresSymbol") and all(c.isalnum() for c in new):
-        problems.append("символ, не літера й не цифра")
+        missing.append("символ (не літеру й не цифру)")
+    if missing:
+        errors["new"] = f"Додайте {', '.join(missing)}." if len(new) >= length else f"Потрібно {', '.join(missing)}."
     if new != repeat:
-        problems.append("повтор збігається з новим паролем")
-    return problems
+        errors["repeat"] = "Паролі не збігаються."
+    return errors
 
 
 def rules_hint(rules: dict[str, Any]) -> str:
@@ -375,18 +415,13 @@ def change_password(request: Request, ctx: Ctx, csrf: Annotated[str, Form()],  #
     if PASSWORD not in user.methods:
         return message("У цього акаунта немає пароля", "Він входить через Google чи Telegram.", status=400,
                        back=True)  # fmt: skip
-    errors = {}
-    if not current:
-        errors["current"] = "Введіть поточний пароль."
-    problems = password_problems(new, repeat, ctx.api.password_rules())
-    if problems:
-        errors["new"] = "Потрібно: " + "; ".join(problems) + "."
+    errors = password_errors(current, new, repeat, ctx.api.password_rules())
     if not errors:
         try:
             ctx.api.set_password(user.id, current, new)
         except ZitadelError as exc:
             if WRONG_PASSWORD in exc.message:
-                errors["current"] = "Поточний пароль неправильний."
+                errors["current"] = "Поточний пароль не підходить. Перевірте розкладку й спробуйте ще раз."
             else:
                 log.warning("account %s: password not changed: %s", user.id, exc)
                 errors["new"] = "ZITADEL не прийняв цей пароль. Спробуйте інший."
@@ -644,6 +679,15 @@ def logout(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response
 
 ASSETS = {
     "telegram-logo.svg": "image/svg+xml",
+    "account.js": "text/javascript; charset=utf-8",
+    # The services' favicons (voronin.app.brand assets/projects/<slug>/favicon-32.svg) for «Ролі».
+    **{f"project-{slug}.svg": "image/svg+xml" for slug, _ in PROJECTS.values()},
+    # JetBrains Mono (OFL, The JetBrains Mono Project Authors): eyebrows, addresses, role keys.
+    **{
+        f"jetbrains-mono-{subset}-{weight}-normal.woff2": "font/woff2"
+        for subset in ("cyrillic", "latin")
+        for weight in (400, 500)
+    },
     # The voronin.app brand (ihor-voronin/voronin.app.brand): its tokens and component styles, the
     # IV mark (32 and 16 px grids, the touch icon), the logo, Onest (OFL, The Onest Project Authors).
     "tokens.css": "text/css; charset=utf-8",

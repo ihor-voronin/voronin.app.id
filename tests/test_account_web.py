@@ -1,4 +1,5 @@
 import html
+import re
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -116,7 +117,7 @@ def test_login_round_trip(client, api):
     rows = text(page).split("Прив'язані акаунти</h2>")[1].split("Є ще один акаунт?")[0]
     # Google is linked: shown as linked (with whose it is), not offered; Telegram and Discord are offered.
     assert rows.count("Прив'язати</button>") == 2
-    assert rows.count("vo-method-state\">Прив'язано") == 1 and "a@gmail.com" in rows
+    assert rows.count("vo-status-ok\">Прив'язано") == 1 and "a@gmail.com" in rows
     assert rows.index("Google") < rows.index("Telegram") < rows.index("Discord")  # the brand's order
     assert "Є ще один акаунт?" in text(page)
 
@@ -334,7 +335,7 @@ def test_everything_linked_still_explains_merging(client, api):
     page = text(client.get("/account"))
     assert "Усі доступні акаунти вже прив'язані." in page
     rows = page.split("Прив'язані акаунти</h2>")[1].split("Є ще один акаунт?")[0]
-    assert "Прив'язати</button>" not in rows and rows.count("vo-method-state\">Прив'язано") == 3
+    assert "Прив'язати</button>" not in rows and rows.count("vo-status-ok\">Прив'язано") == 3
 
 
 def test_account_page_dates_and_the_only_way_in(client, api):
@@ -404,7 +405,7 @@ def test_idp_account_sees_no_password_section_no_admin(client, api):
     api.add("me", "2026-01-01", TG_A)
     sign_in(client)
     page = text(client.get("/account"))
-    assert 'id="accounts"' in page and 'id="roles"' in page
+    assert 'id="linked"' in page and 'id="roles"' in page
     assert 'id="security"' not in page and 'action="/account/password"' not in page
     assert 'id="admin"' not in page and "/ui/console" not in page
     assert "Звичайний користувач" in page
@@ -429,11 +430,15 @@ def test_owner_sees_security_roles_and_the_console(client, api):
     api.role_store["me"] = [("dnd.voronin.app", ["gm"]), ("ZITADEL", ["console"])]
     sign_in(client)
     page = text(client.get("/account"))
-    assert "Ключі доступу (passkeys)" in page and "Не налаштовано" in page
-    assert "Застосунок-автентифікатор" in page
-    roles = page.split('id="roles-title"')[1].split('id="admin"')[0]
-    assert "dnd.voronin.app" in roles and ">gm<" in roles and "Адміністратор id.voronin.app" in roles
+    assert "Ключі доступу" in page and 'vo-status-off">Не налаштовано' in page
+    assert 'vo-status-ok">Застосунок-автентифікатор' in page
+    roles = page.split('id="roles-h"')[1].split('id="admin"')[0]
+    # A service: its name, address and favicon; a known role key in people's words.
+    assert "Лист персонажа" in roles and "dnd.voronin.app" in roles and "project-dnd.svg" in roles
+    assert 'vo-tag vo-tag-accent">Майстер' in roles
+    assert 'vo-tag vo-tag-accent">Адміністратор' in roles and "project-id.svg" in roles
     assert ">console<" not in roles  # the console's own project is plumbing, not a role to show
+    assert "vo-card-owner" in page and "vo-tag-owner" in page
     assert 'id="admin"' in page and 'href="/ui/console/"' in page
 
 
@@ -453,7 +458,9 @@ def test_change_password_errors_per_field(client, api):
                                                     "repeat": "other"})  # fmt: skip
     assert weak.status_code == 400
     page = text(weak)
-    assert 'id="pw-new-error"' in page and "щонайменше 8 символів" in page and "повтор збігається" in page
+    assert 'id="pw-new-err"' in page and "Потрібно щонайменше 8 символів, велику літеру, цифру, символ" in page
+    # The mismatch is under the repeat field, not in the new password's error.
+    assert 'id="pw-repeat-err">Паролі не збігаються.' in page
     # The notice is in the password card, next to the fields, and the first wrong field has the focus.
     form = page.split('action="/account/password"')[1]
     assert "Пароль не змінено" in form and "Пароль не змінено" not in page.split('action="/account/password"')[0]
@@ -462,7 +469,7 @@ def test_change_password_errors_per_field(client, api):
     assert api.passwords["me"] == "Old-pass-1!"
     wrong = text(client.post("/account/password", data={"csrf": csrf, "current": "nope", "new": "New-pass-2?",
                                                           "repeat": "New-pass-2?"}))  # fmt: skip
-    assert 'id="pw-current-error"' in wrong and "Поточний пароль неправильний." in wrong
+    assert 'id="pw-current-err"' in wrong and "Поточний пароль не підходить." in wrong
 
 
 def test_change_password_refused_without_a_password_or_csrf(client, api):
@@ -512,3 +519,30 @@ def test_login_next_only_account_or_console(client):
         cookie = signed.loads(client.cookies.get(LOGIN_COOKIE, domain="testserver.local"), KEY, now=NOW)
         assert cookie["next"] == "/account", bad
         assert response.status_code == 303
+
+
+def test_unknown_role_key_shows_quiet_and_mono(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    api.role_store["me"] = [("lol.voronin.app", ["captain"]), ("other-project", ["x"])]
+    sign_in(client)
+    roles = text(client.get("/account")).split('id="roles-h"')[1]
+    assert "Арена" in roles and 'vo-tag vo-tag-quiet vo-mono">captain' in roles
+    assert "other-project" in roles and "project-.svg" not in roles
+
+
+def test_page_script_and_project_icons(client):
+    script = client.get("/account/assets/account.js")
+    assert script.status_code == 200 and script.headers["content-type"].startswith("text/javascript")
+    for slug in ("id", "dnd", "homebrew", "lol", "media"):
+        icon = client.get(f"/account/assets/project-{slug}.svg")
+        assert icon.status_code == 200 and icon.content.lstrip().startswith(b"<svg")
+    font = client.get("/account/assets/jetbrains-mono-cyrillic-400-normal.woff2")
+    assert font.status_code == 200 and font.content.startswith(b"wOF2")
+
+
+def test_assets_are_versioned_by_content(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert re.search(r'href="/account/assets/components\.css\?v=[0-9a-f]{10}"', page)
+    assert '"/account/assets/components.css"' not in page
