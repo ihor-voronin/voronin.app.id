@@ -190,3 +190,8 @@ def test_every_variable_the_bridge_reads_reaches_its_container():
     optional = {"ID_PUBLIC_URL", "ID_PRIVACY_CONTACT", "ID_BRIDGE_TELEGRAM_ISSUER", "ID_SERVICE_EMAIL_DOMAIN"}
     missing = sorted(read - set(compose()["services"]["id-bridge"]["environment"]) - optional)
     assert missing == [], missing
+
+
+def test_edge_status_pages():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    assert re.search(r"^id\.voronin\.app \{.*?^\timport status id$", site, re.MULTILINE | re.DOTALL)
