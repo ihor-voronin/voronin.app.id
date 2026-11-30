@@ -72,7 +72,7 @@ ADMIN_ROLE_LABELS = {
     "PROJECT_OWNER": "Власник проєкту",
 }
 # Role keys the services use, in people's words; a key not here shows as the key itself.
-ROLE_LABELS = {"admin": "Адміністратор", "gm": "Майстер", "player": "Гравець", "owner": "Власник"}
+ROLE_LABELS = {"admin": "Адміністратор", "gm": "Майстер", "player": "Гравець", "owner": "Власник", "family": "Сім'я"}
 ACCENT_ROLES = {"admin", "gm", "owner"}
 CONSOLE = "/ui/console"
 # The console's own project: its role `console` (id-configure) is plumbing, not a role to show.
