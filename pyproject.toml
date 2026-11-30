@@ -36,7 +36,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"id_bridge" = ["*.sql", "templates/*.html", "static/*.svg", "static/*.png", "static/*.css", "static/*.woff2"]
+"id_bridge" = ["*.sql", "templates/*.html", "static/*.svg", "static/*.png", "static/*.css", "static/*.woff2", "static/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
