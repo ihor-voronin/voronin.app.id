@@ -83,12 +83,15 @@ services:
       ID_BRIDGE_KEY_INTENT: ${ID_BRIDGE_KEY_INTENT:-}
       ID_BRIDGE_KEY_USERINFO: ${ID_BRIDGE_KEY_USERINFO:-}
       ID_BRIDGE_KEY_SESSION: ${ID_BRIDGE_KEY_SESSION:-}
+      ID_BRIDGE_KEY_SERVICE: ${ID_BRIDGE_KEY_SERVICE:-}
       # The Telegram adapter (/bridge/telegram): our Telegram client id (the id_token's audience)
       # and the RSA key it re-signs Telegram's id_tokens with (base64 PEM, prod.env).
       ID_TELEGRAM_CLIENT_ID: ${ID_TELEGRAM_CLIENT_ID:?}
       ID_BRIDGE_TELEGRAM_KEY: ${ID_BRIDGE_TELEGRAM_KEY:?}
       # Which IdP is which provider (kind=IdP id): sign-up patching and the account page.
       ID_IDPS: ${ID_IDPS:?}
+      # Which client is which voronin.app service (slug=client id): «Сервіси» on the account page.
+      ID_SERVICES: ${ID_SERVICES:-}
       # The account page (docs/accounts.md): its OIDC client, the service user's PAT
       # (ORG_USER_MANAGER) and the key that signs its cookies. All written by id-configure.
       ID_ACCOUNT_CLIENT_ID: ${ID_ACCOUNT_CLIENT_ID:?}

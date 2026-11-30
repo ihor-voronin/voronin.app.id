@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
 
+from id_bridge import services
 from id_bridge.providers import ID_KEYS, Idps
 from id_bridge.zitadel_api import OWN_WAYS_IN, Intent, Link, User, Zitadel, ZitadelError
 
@@ -157,6 +158,7 @@ def execute_merge(api: Zitadel, plan: MergePlan, *, alias_links: list[Link] | No
     _move_links(api, survivor, alias, alias_links or [])
     _move_own_ids(api, survivor, alias, survivor_meta, alias_meta)
     _unite_grants(api, survivor, alias)  # roles in services: united
+    services.unite(api, survivor, survivor_meta, alias_meta)  # «Сервіси»: united too
     # The alias stops signing in, but stays resolvable. Deactivation is what locks it out; ending
     # its sessions on top is best effort (a refusal must not leave the merge stuck halfway).
     try:

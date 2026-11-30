@@ -51,7 +51,9 @@ from urllib.parse import urlparse
 
 import httpx
 
+from id_bridge import services as svc
 from id_bridge.providers import DISCORD, GOOGLE, TELEGRAM, Idps
+from id_bridge.services import format_map
 
 OPTIONS = {"isLinkingAllowed": True, "isCreationAllowed": True, "isAutoCreation": True, "isAutoUpdate": True}
 TARGETS = {
@@ -60,17 +62,20 @@ TARGETS = {
     # One account per browser: after a sign-in, the bridge closes the browser's sessions of other
     # accounts (id_bridge.single_account).
     "bridge-session": {"event": {"event": "session.user.checked"}},
+    # The services a person signed in to (id_bridge.services): a site got tokens for someone.
+    "bridge-service": {"event": {"event": "oidc_session.added"}},
 }
 KEY_ENV = {
     "bridge-intent": "ID_BRIDGE_KEY_INTENT",
     "bridge-userinfo": "ID_BRIDGE_KEY_USERINFO",
     "bridge-session": "ID_BRIDGE_KEY_SESSION",
+    "bridge-service": "ID_BRIDGE_KEY_SERVICE",
 }
 # Whether a failing bridge call stops ZITADEL. The intent target: yes, a Telegram user can't be
 # created without its email anyway. preuserinfo runs for every token, the console's included:
 # a bridge that is down must only drop the telegram_id claim, never block sign-in.
 # bridge-session is called asynchronously after the event (restAsync): nothing to interrupt.
-INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False, "bridge-session": None}
+INTERRUPT = {"bridge-intent": True, "bridge-userinfo": False, "bridge-session": None, "bridge-service": None}
 
 # The voronin.app brand «Сигнал» (voronin.app.brand tokens/tokens.json). The brand is dark only,
 # so ZITADEL's light variant gets the dark values too: the login is dark whatever the system says.
@@ -249,6 +254,7 @@ class ClientApp:
     post_logout_uris: tuple[str, ...]
     backchannel_logout_uri: str = ""
     env: str = ""  # where id-bridge needs the client id (prod.env), "" for none
+    service: str = ""  # its slug in voronin.app.brand projects.json: listed in «Сервіси» on /account
 
     def config(self) -> dict[str, Any]:
         config: dict[str, Any] = {
@@ -286,6 +292,7 @@ def clients(base: str) -> tuple[ClientApp, ...]:
             ("https://dnd.voronin.app/api/v1/auth/callback",),
             ("https://dnd.voronin.app/",),
             "https://dnd.voronin.app/api/v1/auth/backchannel-logout",
+            service="dnd",
         ),
         # homebrew.voronin.app (voronin.app.homebrew): open to every id account, no roles yet; its
         # client id goes into its own prod.env as HOMEBREW_ID_CLIENT_ID.
@@ -295,6 +302,7 @@ def clients(base: str) -> tuple[ClientApp, ...]:
             ("https://homebrew.voronin.app/api/v1/auth/callback",),
             ("https://homebrew.voronin.app/",),
             "https://homebrew.voronin.app/api/v1/auth/backchannel-logout",
+            service="homebrew",
         ),
     )
 
@@ -478,10 +486,14 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     keys = {"ID_IDPS": _idps(z, s, rotate_idp_secrets, report).format()}
     _login_policy(z, report)
     keys |= _targets(z, s, report)
+    services = {}
     for client in clients(s.zitadel_url.rstrip("/")):
         client_id = _ensure_client(z, client, report)
         if client.env:
             keys[client.env] = client_id
+        if client.service:
+            services[client.service] = client_id
+    keys["ID_SERVICES"] = format_map(services)
     pat = _account_user(z, bool(current.get("ID_ACCOUNT_PAT")), report)
     keys["ID_ACCOUNT_PAT"] = pat or current["ID_ACCOUNT_PAT"]
     keys["ID_ACCOUNT_COOKIE_KEY"] = current.get("ID_ACCOUNT_COOKIE_KEY") or secrets.token_urlsafe(32)
@@ -506,12 +518,42 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--env", type=Path, default=Path("deploy/secrets/configure.env"))
     parser.add_argument("--prod-env", type=Path, default=Path("deploy/secrets/prod.env"))
     parser.add_argument("--rotate-idp-secrets", action="store_true")
+    parser.add_argument("--backfill-services", action="store_true",
+                        help="also fill in «Сервіси» from ZITADEL's event history (safe to repeat)")  # fmt: skip
     args = parser.parse_args(argv)
     settings = Settings.from_env(read_env_file(args.env))
     with httpx.Client(base_url=settings.zitadel_url, timeout=30) as client:
         try:
             report = configure(Zitadel(client, settings.admin_pat), settings, args.prod_env,
                                rotate_idp_secrets=args.rotate_idp_secrets)  # fmt: skip
+            if args.backfill_services:
+                report += backfill_services(client, settings.admin_pat, read_env_file(args.prod_env))
         except RuntimeError as error:
             sys.exit(f"id-configure: {error}")
     print("\n".join(report))
+
+
+def backfill_services(client: httpx.Client, admin_pat: str, prod: dict[str, str]) -> list[str]:
+    """«Сервіси» for sign-ins from before bridge-service: every `oidc_session.added` in ZITADEL's
+    event history, recorded the same way the event target records a new one."""
+    from id_bridge.zitadel_api import Zitadel as AccountApi  # noqa: PLC0415 - only this option needs it
+
+    by_client = svc.parse_map(prod.get("ID_SERVICES", ""))
+    api = AccountApi(client, admin_pat)
+    query = {"asc": True, "limit": 1000, "eventTypes": ["oidc_session.added"]}
+    events = api.call("POST", "/admin/v1/events/_search", query).get("events", [])
+    seen: dict[tuple[str, str], list] = {}
+    for event in events:
+        payload = event.get("payload") or {}
+        user, slug = str(payload.get("userID") or ""), by_client.get(str(payload.get("clientID") or ""))
+        at = svc.span(str(event.get("creationDate") or ""))
+        if user and slug and at:
+            seen.setdefault((user, slug), []).append(at[0])
+    for (user, slug), moments in seen.items():
+        for moment in (min(moments), max(moments)):
+            try:
+                svc.record(api, user, slug, moment)
+            except RuntimeError as error:  # a user deleted since: nothing to show
+                print(f"backfill: user {user}: {error}", file=sys.stderr)
+    note = " (the first 1000 only: run again)" if len(events) == 1000 else ""
+    return [f"services: {len(seen)} (user, service) pairs from {len(events)} sign-ins{note}"]

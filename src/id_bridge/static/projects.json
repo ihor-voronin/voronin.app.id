@@ -1,0 +1,112 @@
+{
+  "note": "Projects of the voronin.app family. Each overrides only these tokens of tokens.json; everything else (neutrals, status colours, spacing, Onest for UI) is shared. colors: accent = fills (primary button, the coloured part of the mark); accent-text = accent as text, links and the focus ring; on-accent = text on an accent fill; accent-soft = tinted ground; accent-2 / accent-2-soft = an optional second colour (text only). shape: radius-sm, radius-md, radius-lg. display + displayStyle: the face of h1/h2 and its weight and tracking. fonts: stylesheet URL for the display face (css/projects/<slug>-fonts.css).",
+  "projects": [
+    {
+      "slug": "id",
+      "name": "Вхід",
+      "host": "id.voronin.app",
+      "bot": "voronin_id_bot",
+      "glyph": "IV, the personal mark",
+      "icons": "assets/icons",
+      "display": null,
+      "colors": {}
+    },
+    {
+      "slug": "dnd",
+      "name": "Лист персонажа",
+      "host": "dnd.voronin.app",
+      "bot": "voronin_dnd_bot",
+      "glyph": "d20: hexagon outline, crimson face",
+      "icons": "assets/projects/dnd",
+      "display": "\"Alegreya\", \"Iowan Old Style\", \"Palatino Linotype\", Georgia, serif",
+      "colors": {
+        "accent": "#c2323d",
+        "accent-text": "#f47c84",
+        "on-accent": "#ffffff",
+        "accent-soft": "#3a1c22",
+        "accent-2": "#d1a654",
+        "accent-2-soft": "#3a3020"
+      },
+      "shape": {
+        "radius-sm": "2px",
+        "radius-md": "2px",
+        "radius-lg": "4px"
+      },
+      "displayStyle": {
+        "display-weight": "700",
+        "display-tracking": "0"
+      },
+      "fonts": "https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&display=swap"
+    },
+    {
+      "slug": "homebrew",
+      "name": "Homebrew",
+      "host": "homebrew.voronin.app",
+      "bot": "voronin_homebrew_bot",
+      "glyph": "d20 outline with a brass plus",
+      "icons": "assets/projects/homebrew",
+      "display": "\"Alegreya\", \"Iowan Old Style\", \"Palatino Linotype\", Georgia, serif",
+      "colors": {
+        "accent": "#d1a654",
+        "accent-text": "#d1a654",
+        "on-accent": "#231a06",
+        "accent-soft": "#3a3020"
+      },
+      "shape": {
+        "radius-sm": "2px",
+        "radius-md": "2px",
+        "radius-lg": "4px"
+      },
+      "displayStyle": {
+        "display-weight": "700",
+        "display-tracking": "0"
+      },
+      "fonts": "https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&display=swap"
+    },
+    {
+      "slug": "lol",
+      "name": "Арена",
+      "host": "lol.voronin.app",
+      "bot": "voronin_lol_bot",
+      "glyph": "tilted crown on a violet base",
+      "icons": "assets/projects/lol",
+      "display": "\"Unbounded\", \"Onest\", \"Segoe UI\", sans-serif",
+      "colors": {
+        "accent": "#a99bff",
+        "accent-text": "#a99bff",
+        "on-accent": "#160f33",
+        "accent-soft": "#241f45"
+      },
+      "shape": {
+        "radius-sm": "6px",
+        "radius-md": "10px",
+        "radius-lg": "16px"
+      },
+      "displayStyle": {
+        "display-weight": "600",
+        "display-tracking": "-0.02em"
+      },
+      "fonts": "https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600&display=swap"
+    },
+    {
+      "slug": "media",
+      "name": "Сховище",
+      "host": "media.voronin.app",
+      "bot": "voronin_media_bot",
+      "glyph": "photo frame, coral mountain and sun",
+      "icons": "assets/projects/media",
+      "display": null,
+      "colors": {
+        "accent": "#ff9a62",
+        "accent-text": "#ff9a62",
+        "on-accent": "#2b1203",
+        "accent-soft": "#3a2215"
+      },
+      "shape": {
+        "radius-sm": "2px",
+        "radius-md": "4px",
+        "radius-lg": "6px"
+      }
+    }
+  ]
+}

@@ -11,13 +11,29 @@ in, **Вийти**, and these sections (links at the top):
 
 | Section | Who sees it | What is in it |
 | --- | --- | --- |
+| **Сервіси** (first) | everyone | every voronin.app service the person signed in to through id, newest sign-in first: its icon, name and address, «Востаннє …, вперше …», their roles there as tags («Звичайний користувач» without one), «Відкрити». Then services where they only have a role; id.voronin.app itself last and only for an admin. Nothing yet: «Ще жодного сервісу» with a link to dnd |
 | **Прив'язані акаунти** | everyone | every provider of this instance: linked ones with the account name and **Відв'язати**, the rest with **Прив'язати**; the card «Є ще один акаунт?» (merging) |
 | **Пароль та безпека** | an account with a password: the owner, people made in the console (Google and Telegram accounts have none) | changing the password (the current one, the new one twice; the instance's complexity policy as the hint, errors per field). Admins also see passkeys and two-factor as a status with **Керувати в консолі** |
-| **Ролі** | everyone, read only | the person's roles per service (user grants, role keys); admins also their administrative roles. «Звичайний користувач» when there are none |
 | **Адміністрування** | admins | the link to the ZITADEL console (users, role assignments, metadata, settings) |
 
 An **admin** is a person with any membership (instance, org or project). Passkeys and two-factor
 are hidden from everyone else for now (Not yet, below).
+
+## Services the person signed in to
+
+ZITADEL writes `oidc_session.added` (user, client, time) whenever a site gets tokens for someone.
+The async event target `bridge-service` (`POST /bridge/service`, id-configure) brings it to
+id-bridge, which keeps one user metadata entry per service: `service_<slug>` =
+`<first sign-in>|<last sign-in>` (RFC 3339, UTC). Which client is which service: `ID_SERVICES` in
+prod.env (`dnd=<client id>,…`, written by id-configure from `ClientApp.service`); the account page's
+own client is not a service. Names, addresses and icons come from voronin.app.brand
+`tokens/projects.json` (copied to `static/projects.json`, icons as `static/project-<slug>.svg`).
+
+- A merge unites them (the earliest first sign-in, the latest last one).
+- Sign-ins from before the target: `uv run id-configure --backfill-services` reads ZITADEL's event
+  history and records them the same way (safe to repeat).
+- A new service: `service="<slug>"` on its `ClientApp`, its entry in the brand's projects.json and
+  icon, `id-configure`, commit prod.env, deploy.
 
 ## The console: admins only
 

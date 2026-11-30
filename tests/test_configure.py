@@ -236,6 +236,7 @@ def test_first_run_creates_everything(fake, zitadel, tmp_path: Path):
     endpoints = sorted(t["endpoint"] for t in fake.targets.values())
     assert endpoints == [
         "https://id.voronin.app/bridge/intent",
+        "https://id.voronin.app/bridge/service",
         "https://id.voronin.app/bridge/session",
         "https://id.voronin.app/bridge/userinfo",
     ]
@@ -247,8 +248,11 @@ def test_first_run_creates_everything(fake, zitadel, tmp_path: Path):
     assert by_name["bridge-userinfo"]["restCall"] == {"interruptOnError": False}
     # One account per browser: called after the event, nothing waits for it.
     assert by_name["bridge-session"]["restAsync"] == {} and "restCall" not in by_name["bridge-session"]
+    # The services a person used: recorded after the sign-in, nothing waits for it either.
+    assert by_name["bridge-service"]["restAsync"] == {} and "restCall" not in by_name["bridge-service"]
     conditions = sorted(json.dumps(e["condition"], sort_keys=True) for e in fake.executions)
     assert conditions == [
+        json.dumps({"event": {"event": "oidc_session.added"}}, sort_keys=True),
         json.dumps({"event": {"event": "session.user.checked"}}, sort_keys=True),
         json.dumps({"function": {"name": "preuserinfo"}}, sort_keys=True),
         json.dumps({"response": {"method": "/zitadel.user.v2.UserService/RetrieveIdentityProviderIntent"}}),
@@ -426,8 +430,9 @@ def test_dnd_client(fake, zitadel, tmp_path: Path):
     assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
     assert config["idTokenUserinfoAssertion"] is True  # names and telegram_id in the id_token
     assert f"app dnd-web: created, client id {config['clientId']}" in report
-    # Not id-bridge's business: dnd's client id stays out of id's prod.env.
-    assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
+    # In id's prod.env only as a service (ID_SERVICES), for «Сервіси» on the account page.
+    prod = (tmp_path / "prod.env").read_text(encoding="utf-8")
+    assert f"dnd={config['clientId']}" in prod and prod.count(config["clientId"]) == 1
 
 
 def test_session_target_created_async_and_replaced_if_it_was_a_call(fake, zitadel, tmp_path: Path):
@@ -500,7 +505,7 @@ def test_homebrew_client(fake, zitadel, tmp_path: Path):
     assert config["backChannelLogoutUri"] == "https://homebrew.voronin.app/api/v1/auth/backchannel-logout"
     assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
     assert f"app homebrew-web: created, client id {config['clientId']}" in report
-    assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
+    assert f"homebrew={config['clientId']}" in (tmp_path / "prod.env").read_text(encoding="utf-8")
 
 
 def test_backchannel_logout_waits_for_the_dns(fake, zitadel, tmp_path: Path, monkeypatch):
