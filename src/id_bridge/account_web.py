@@ -720,6 +720,13 @@ def asset(name: str) -> Response:
     return Response(body, media_type=ASSETS[name], headers={"Cache-Control": "public, max-age=86400"})
 
 
+@router.get("/account/status/{code}")
+def status(code: int) -> Response:
+    """A brand error page by its code, with that status: for Caddy's stand-in when ZITADEL answers a
+    browser with its own 404 (deploy/site.caddy). Codes without a page get none."""
+    return errors.status_page(code if code in errors.PAGES else 404)
+
+
 @router.get("/account/signed-out")
 def signed_out() -> Response:
     return message("Ви вийшли", "Щоб повернутися до акаунта, увійдіть ще раз.", login=True)

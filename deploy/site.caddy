@@ -92,6 +92,23 @@ Disallow: /
 		reverse_proxy h2c://id-zitadel:8080
 	}
 
+	# A browser opening an address ZITADEL doesn't know gets the brand's 404 page, not ZITADEL's
+	# JSON: only a page request (GET with Accept: text/html) and only ZITADEL's 404; everything else
+	# it answers passes through as it is (OIDC redirects, the APIs, their own errors).
+	@page_request {
+		method GET
+		header Accept *text/html*
+	}
+	handle @page_request {
+		reverse_proxy h2c://id-zitadel:8080 {
+			@not_found status 404
+			handle_response @not_found {
+				rewrite * /account/status/404
+				reverse_proxy id-bridge:8000
+			}
+		}
+	}
+
 	# Everything else: OIDC and the APIs (gRPC and REST).
 	handle {
 		reverse_proxy h2c://id-zitadel:8080

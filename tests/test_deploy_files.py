@@ -195,3 +195,10 @@ def test_every_variable_the_bridge_reads_reaches_its_container():
 def test_edge_status_pages():
     site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
     assert re.search(r"^id\.voronin\.app \{.*?^\timport status id$", site, re.MULTILINE | re.DOTALL)
+
+
+def test_zitadel_404_for_a_browser_is_the_brand_page():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    block = site.split("handle @page_request {\n", 1)[1].split("\n\t}\n", 1)[0]
+    assert "@not_found status 404" in block and "rewrite * /account/status/404" in block
+    assert site.index("handle @page_request") < site.index("\thandle {\n\t\treverse_proxy h2c")
