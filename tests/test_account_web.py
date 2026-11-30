@@ -339,7 +339,7 @@ def test_everything_linked_still_explains_merging(client, api):
     api.add("me", "2026-01-01", TG_A, GOOGLE_A, Link("dc", "803", "nelly"))
     sign_in(client)
     page = text(client.get("/account"))
-    assert "Усі доступні акаунти вже прив'язані." in page
+    assert "Входьте будь-яким з них: це той самий акаунт." in page
     rows = page.split("Прив'язані акаунти</h2>")[1].split("Є ще один акаунт?")[0]
     assert "Прив'язати</button>" not in rows and rows.count("vo-status-ok\">Прив'язано") == 3
 

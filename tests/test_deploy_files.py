@@ -58,7 +58,8 @@ def test_secrets_only_where_needed():
     assert "database.env" not in str(services["id-login"]) + str(services["id-bridge"])
     assert services["id-login"]["volumes"] == ["./state:/state:ro", "./telegram-icon.css:/patch/telegram-icon.css:ro",
                                                "./one-account.css:/patch/one-account.css:ro",
-                                               "./login-card.css:/patch/login-card.css:ro"]  # fmt: skip
+                                               "./login-card.css:/patch/login-card.css:ro",
+                                               "./login-layout.css:/patch/login-layout.css:ro"]  # fmt: skip
     bridge_env = services["id-bridge"]["environment"]
     assert bridge_env["ID_BRIDGE_TELEGRAM_KEY"] == "${ID_BRIDGE_TELEGRAM_KEY:?}"
     assert bridge_env["ID_TELEGRAM_CLIENT_ID"] == "${ID_TELEGRAM_CLIENT_ID:?}"
@@ -99,6 +100,7 @@ def test_project_file():
         "telegram-icon.css": "deploy/login/telegram-icon.css",
         "one-account.css": "deploy/login/one-account.css",
         "login-card.css": "deploy/login/login-card.css",
+        "login-layout.css": "deploy/login/login-layout.css",
     }
 
 
@@ -226,7 +228,7 @@ def test_login_patches_reach_the_container_and_the_browser():
     sit in a browser's year-long cache of Next.js's stylesheet."""
     import hashlib
 
-    names = ("telegram-icon.css", "one-account.css", "login-card.css")
+    names = ("telegram-icon.css", "one-account.css", "login-card.css", "login-layout.css")
     patches = b"".join((DEPLOY / "login" / n).read_bytes().replace(b"\r\n", b"\n") for n in names)
     digest = hashlib.sha256(patches).hexdigest()[:12]
     env = compose()["services"]["id-login"]["environment"]
@@ -248,3 +250,13 @@ def test_the_sign_in_card_takes_login_v2s_first_page():
     assert 'expression {query.client_id}.matches("^[0-9]{1,30}$")' in site
     assert "id_client={query.client_id}; Path=/ui/v2/login; Max-Age=900; Secure; HttpOnly; SameSite=Lax" in site
     assert site.index("handle @authorize") < site.index("handle @page_request")
+
+
+def test_login_layout_patch():
+    """Every Login v2 page in the LoginCard's frame (deploy/login/login-layout.css)."""
+    css = (DEPLOY / "login" / "login-layout.css").read_text(encoding="utf-8")
+    assert css.startswith("/* voronin-login-layout")
+    assert 'img[alt="logo"] { height: 28px !important; width: auto !important; }' in css
+    assert "/account/assets/onest-cyrillic-400-normal.woff2" in css
+    script = " ".join(compose()["services"]["id-login"]["entrypoint"])
+    assert "/patch/login-layout.css" in script
