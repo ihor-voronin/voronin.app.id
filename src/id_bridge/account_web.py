@@ -83,7 +83,8 @@ class Oidc:
             query["prompt"] = "login"
         return f"{self.base_url}/oauth/v2/authorize?{urlencode(query)}"
 
-    def exchange(self, code: str, verifier: str, nonce: str) -> dict[str, Any]:
+    def exchange(self, code: str, verifier: str, nonce: str) -> tuple[dict[str, Any], str]:
+        """(checked claims, the raw id_token): the token is kept as the logout's id_token_hint."""
         response = self.http.post(f"{self.base_url}/oauth/v2/token", data={
             "grant_type": "authorization_code", "code": code, "redirect_uri": self.redirect_uri,
             "client_id": self.client_id, "code_verifier": verifier,
@@ -95,10 +96,14 @@ class Oidc:
                             options={"require": ["sub", "exp", "iat"]})  # fmt: skip
         if claims.get("nonce") != nonce:
             raise jwt.InvalidTokenError("nonce")
-        return claims
+        return claims, id_token
 
-    def end_session_url(self) -> str:
+    def end_session_url(self, id_token_hint: str = "") -> str:
+        """Without id_token_hint ZITADEL can't tell which session to end and Login v2 shows a page
+        to pick one; with it ZITADEL ends that session (its `sid`) and comes straight back."""
         query = {"client_id": self.client_id, "post_logout_redirect_uri": f"{self.base_url}/account/signed-out"}
+        if id_token_hint:
+            query["id_token_hint"] = id_token_hint
         return f"{self.base_url}/oidc/v1/end_session?{urlencode(query)}"
 
 
@@ -253,13 +258,13 @@ async def callback(request: Request, ctx: Ctx, code: str = "", state: str = "") 
     if not pending or not code or not secrets.compare_digest(state, str(pending.get("state", ""))):
         return message("Вхід не вдався або застарів. Спробуйте ще раз.", status=400, login=True)
     try:
-        claims = await run_in_threadpool(ctx.oidc.exchange, code, pending["verifier"], pending["nonce"])
+        claims, id_token = await run_in_threadpool(ctx.oidc.exchange, code, pending["verifier"], pending["nonce"])
     except (httpx.HTTPError, jwt.PyJWTError, KeyError, ValueError) as exc:
         log.warning("account sign-in failed: %s", type(exc).__name__)
         return message("Вхід не вдався. Спробуйте ще раз.", status=400, login=True)
     old = read_session(request, ctx)
     session = {"sub": claims["sub"], "auth_time": int(claims.get("auth_time") or now()),
-               "csrf": secrets.token_urlsafe(24)}  # fmt: skip
+               "csrf": secrets.token_urlsafe(24), "id_token": id_token}  # fmt: skip
     if old and old.get("sub") == session["sub"] and old.get("merge"):
         session["merge"] = old["merge"]  # signing in again to confirm a merge keeps it
     response = save_session(redirect(pending.get("next") or "/account"), ctx, session)
@@ -436,7 +441,7 @@ def logout(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response
     session = read_session(request, ctx)
     if session is None or not post_allowed(request, session, csrf):
         return drop_session(redirect("/account/signed-out"))
-    return drop_session(redirect(ctx.oidc.end_session_url()))
+    return drop_session(redirect(ctx.oidc.end_session_url(str(session.get("id_token") or ""))))
 
 
 ASSETS = {

@@ -1,12 +1,13 @@
 import html
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from test_accounts import GOOGLE_A, IDPS, TG_A, TG_B, FakeApi
 
 from id_bridge import account_web, signed
-from id_bridge.account_web import LOGIN_COOKIE, SESSION_COOKIE, Context, account_context
+from id_bridge.account_web import LOGIN_COOKIE, SESSION_COOKIE, Context, Oidc, account_context
 from id_bridge.app import app
 from id_bridge.zitadel_api import Intent, Link
 
@@ -42,10 +43,10 @@ class FakeOidc:
 
     def exchange(self, code: str, verifier: str, nonce: str) -> dict:
         assert code == "the-code"
-        return {"sub": self.sub, "auth_time": int(NOW), "nonce": nonce}
+        return {"sub": self.sub, "auth_time": int(NOW), "nonce": nonce}, f"id-token-of-{self.sub}"
 
-    def end_session_url(self) -> str:
-        return "https://id.example/end_session"
+    def end_session_url(self, id_token_hint: str = "") -> str:
+        return f"https://id.example/end_session?hint={id_token_hint}"
 
 
 @pytest.fixture
@@ -93,6 +94,7 @@ def test_login_round_trip(client, api):
     done = client.get(f"/account/callback?code=the-code&state={state}")
     assert done.status_code == 303 and done.headers["location"] == "/account"
     assert session_of(client)["sub"] == "me"
+    assert session_of(client)["id_token"] == "id-token-of-me"  # the logout hint
     page = client.get("/account")
     assert page.status_code == 200
     assert "a@gmail.com" in text(page)
@@ -286,10 +288,19 @@ def test_unlink(client, api):
 
 
 def test_logout(client, api):
-    csrf = sign_in(client)
+    csrf = sign_in(client, id_token="id-token-of-me")
     response = client.post("/account/logout", data={"csrf": csrf})
-    assert response.headers["location"] == "https://id.example/end_session"
+    # The id_token from sign-in goes as the hint: ZITADEL ends that session without a picker page.
+    assert response.headers["location"] == "https://id.example/end_session?hint=id-token-of-me"
     assert session_of(client) is None
+
+
+def test_end_session_url_carries_the_hint():
+    oidc = Oidc(httpx.Client(), "https://id.example", "client-1")
+    with_hint = parse_qs(urlparse(oidc.end_session_url("tok")).query)
+    assert with_hint == {"client_id": ["client-1"], "id_token_hint": ["tok"],
+                         "post_logout_redirect_uri": ["https://id.example/account/signed-out"]}  # fmt: skip
+    assert "id_token_hint" not in oidc.end_session_url()
 
 
 def test_unknown_link_ignored(client, api):
