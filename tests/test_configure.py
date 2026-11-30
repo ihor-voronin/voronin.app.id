@@ -203,6 +203,12 @@ SETTINGS = Settings(
 )
 
 
+@pytest.fixture(autouse=True)
+def every_host_resolves(monkeypatch):
+    """No DNS in tests: every host resolves unless a test says otherwise."""
+    monkeypatch.setattr("id_bridge.configure._resolves", lambda url: True)
+
+
 @pytest.fixture
 def fake() -> FakeZitadel:
     return FakeZitadel()
@@ -495,3 +501,18 @@ def test_homebrew_client(fake, zitadel, tmp_path: Path):
     assert config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
     assert f"app homebrew-web: created, client id {config['clientId']}" in report
     assert config["clientId"] not in (tmp_path / "prod.env").read_text(encoding="utf-8")
+
+
+def test_backchannel_logout_waits_for_the_dns(fake, zitadel, tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("id_bridge.configure._resolves", lambda url: "homebrew" not in url)
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    homebrew = next(a for a in fake.apps.values() if a["name"] == "homebrew-web")["oidcConfig"]
+    assert "backChannelLogoutUri" not in homebrew
+    assert any("homebrew-web: back-channel logout left out until homebrew.voronin.app resolves" in r for r in report)
+    dnd = next(a for a in fake.apps.values() if a["name"] == "dnd-web")["oidcConfig"]
+    assert dnd["backChannelLogoutUri"] == "https://dnd.voronin.app/api/v1/auth/backchannel-logout"
+    # Once the DNS is there, the next run adds it.
+    monkeypatch.setattr("id_bridge.configure._resolves", lambda url: True)
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    homebrew = next(a for a in fake.apps.values() if a["name"] == "homebrew-web")["oidcConfig"]
+    assert homebrew["backChannelLogoutUri"] == "https://homebrew.voronin.app/api/v1/auth/backchannel-logout"
