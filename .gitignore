@@ -7,3 +7,5 @@ uv.lock.tmp
 # The owner's local copy of the git-crypt key (never committed, not even encrypted).
 deploy/secrets/local/
 local/
+# pytest's temporary directories (TMP may point into the checkout on Windows).
+pytest-of-*/

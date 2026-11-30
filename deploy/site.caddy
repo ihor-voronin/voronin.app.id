@@ -11,11 +11,32 @@ id.voronin.app {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
+		# Nothing of id.voronin.app is for search engines (voronin.app.brand docs/guide/seo.md).
+		X-Robots-Tag "noindex, nofollow"
 		-Server
+	}
+
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+
+	# The link preview in chats (og:image of the account pages).
+	handle /og.png {
+		rewrite * /account/assets/og.png
+		reverse_proxy id-bridge:8000
 	}
 
 	# ZITADEL's metrics are for us, not for the internet.
 	respond /debug/metrics 404
+
+	# One account per browser: Login v2's account picker («Додати інший обліковий запис») is not
+	# offered; whoever lands on it goes to the sign-in page with the same request. Another account
+	# means signing out first (deploy/login/one-account.css hides the links to the picker).
+	@login_accounts path /ui/v2/login/accounts /ui/v2/login/accounts/*
+	redir @login_accounts /ui/v2/login/loginname?{query} 302
 
 	# Login v2 (Next.js).
 	handle /ui/v2/login* {
@@ -53,7 +74,21 @@ id.voronin.app {
 		reverse_proxy h2c://id-zitadel:8080
 	}
 
-	# Everything else: OIDC, the APIs (gRPC and REST), the console.
+	# The bare name is the person's page; ZITADEL itself would send everyone to its console.
+	redir / /account 302
+
+	# The console only for admins. id-bridge decides before every page of it: an admin's signed
+	# account-page cookie lets it through; no cookie: the account page's sign-in, then back; anyone
+	# else: a page saying the console is for the admin. The console's data needs a token that ZITADEL
+	# gives only to admins anyway (the role `console` with projectRoleCheck, id-configure).
+	handle /ui/console* {
+		forward_auth id-bridge:8000 {
+			uri /account/gate/console
+		}
+		reverse_proxy h2c://id-zitadel:8080
+	}
+
+	# Everything else: OIDC and the APIs (gRPC and REST).
 	handle {
 		reverse_proxy h2c://id-zitadel:8080
 	}

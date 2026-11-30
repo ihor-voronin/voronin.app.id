@@ -5,13 +5,37 @@ must happen; this is how id.voronin.app does it on top of ZITADEL v4.20.0, and w
 
 ## What the person sees
 
-`https://id.voronin.app/account` (id-bridge; ZITADEL has no self-service page for this):
+`https://id.voronin.app/account` (id-bridge) is everyone's profile page: the ZITADEL console is
+for admins only (below), and its own profile page can't be reshaped, only coloured. Who is signed
+in, **Вийти**, and these sections (links at the top):
 
-- who is signed in, the account's sign-in methods (Telegram `@name`, Google `mail`, password,
-  passkey) with **Відв'язати** next to each IdP;
-- **Прив'язати Telegram** / **Google** / **Discord** for each provider of this instance the
-  account doesn't have yet;
-- **Вийти**.
+| Section | Who sees it | What is in it |
+| --- | --- | --- |
+| **Прив'язані акаунти** | everyone | every provider of this instance: linked ones with the account name and **Відв'язати**, the rest with **Прив'язати**; the card «Є ще один акаунт?» (merging) |
+| **Пароль та безпека** | an account with a password: the owner, people made in the console (Google and Telegram accounts have none) | changing the password (the current one, the new one twice; the instance's complexity policy as the hint, errors per field). Admins also see passkeys and two-factor as a status with **Керувати в консолі** |
+| **Ролі** | everyone, read only | the person's roles per service (user grants, role keys); admins also their administrative roles. «Звичайний користувач» when there are none |
+| **Адміністрування** | admins | the link to the ZITADEL console (users, role assignments, metadata, settings) |
+
+An **admin** is a person with any membership (instance, org or project). Passkeys and two-factor
+are hidden from everyone else for now (Not yet, below).
+
+## The console: admins only
+
+Two locks, so that nobody but an admin opens https://id.voronin.app/ui/console:
+
+1. **id-bridge's gate** (the friendly one). Caddy asks `GET /account/gate/console`
+   (`forward_auth`, deploy/site.caddy) before every page of `/ui/console`. The account page's
+   cookie says whether its person is an admin (checked at sign-in, kept for the cookie's hour).
+   An admin goes through; nobody signed in goes to the account page's sign-in and back to the
+   console page; anyone else gets «Консоль доступна лише адміністратору» with a link to their
+   account. Only pages are checked (`Sec-Fetch-Dest: document`): the console's scripts are
+   ZITADEL's public code. The bare `https://id.voronin.app/` goes to `/account`, not to the console.
+2. **ZITADEL's own check** (the hard one). `id-configure` adds the role `console` to the project
+   ZITADEL (the console's own project), grants it to every human instance member and turns on
+   `projectRoleCheck` there: ZITADEL then gives the console a token only to them, so the console's
+   data stays closed even past the gate. A new admin needs `id-configure` run again. With no human
+   instance member the check stays off (it would lock everyone out). Undo by hand: the project
+   ZITADEL → General → "Check authorization on Authentication" off.
 
 ## Providers
 
@@ -115,6 +139,10 @@ A failure halfway shows the error and "Спробувати ще раз", which 
 
 ## Not yet
 
+- passkeys and two-factor on the account page for everyone (ZITADEL has both; today only admins
+  see their status, and they set them up in the console). Passkeys need a WebAuthn flow on the
+  page (`/v2/users/{id}/passkeys`), two-factor TOTP/U2F registration likewise;
+- role names instead of role keys in «Ролі» (the project's role display names);
 - the Telegram message to both accounts after a merge (needs `telegram:bot_access`);
 - passkeys and passwords moving with a merge (ZITADEL can't);
 - the extra confirmation that would allow merging an admin's account.
