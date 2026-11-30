@@ -58,3 +58,9 @@ def test_status_route_for_caddy():
     response = client.get("/account/status/404")
     assert response.status_code == 404 and "Помилка 404" in response.text
     assert client.get("/account/status/999").status_code == 404
+
+
+def test_status_pages_load_nothing_from_google():
+    for code in errors.PAGES:
+        body = errors.status_page(code).body.decode()
+        assert "fonts.googleapis" not in body and "fonts.gstatic" not in body, code
