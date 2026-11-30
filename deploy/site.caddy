@@ -17,6 +17,12 @@ id.voronin.app {
 	# ZITADEL's metrics are for us, not for the internet.
 	respond /debug/metrics 404
 
+	# One account per browser: Login v2's account picker («Додати інший обліковий запис») is not
+	# offered; whoever lands on it goes to the sign-in page with the same request. Another account
+	# means signing out first (deploy/login/one-account.css hides the links to the picker).
+	@login_accounts path /ui/v2/login/accounts /ui/v2/login/accounts/*
+	redir @login_accounts /ui/v2/login/loginname?{query} 302
+
 	# Login v2 (Next.js).
 	handle /ui/v2/login* {
 		reverse_proxy id-login:3000

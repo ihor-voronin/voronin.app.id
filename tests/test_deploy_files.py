@@ -56,7 +56,8 @@ def test_secrets_only_where_needed():
     assert services["id-zitadel"]["env_file"] == ["database.env"]
     assert "ZITADEL_MASTERKEY" not in str(services["id-login"]) + str(services["id-bridge"])
     assert "database.env" not in str(services["id-login"]) + str(services["id-bridge"])
-    assert services["id-login"]["volumes"] == ["./state:/state:ro", "./telegram-icon.css:/patch/telegram-icon.css:ro"]
+    assert services["id-login"]["volumes"] == ["./state:/state:ro", "./telegram-icon.css:/patch/telegram-icon.css:ro",
+                                               "./one-account.css:/patch/one-account.css:ro"]  # fmt: skip
     bridge_env = services["id-bridge"]["environment"]
     assert bridge_env["ID_BRIDGE_TELEGRAM_KEY"] == "${ID_BRIDGE_TELEGRAM_KEY:?}"
     assert bridge_env["ID_TELEGRAM_CLIENT_ID"] == "${ID_TELEGRAM_CLIENT_ID:?}"
@@ -95,6 +96,7 @@ def test_project_file():
         "database.env": "deploy/secrets/database.env",
         "zitadel.yaml": "deploy/zitadel.yaml",
         "telegram-icon.css": "deploy/login/telegram-icon.css",
+        "one-account.css": "deploy/login/one-account.css",
     }
 
 
@@ -126,7 +128,7 @@ def test_login_gets_the_telegram_icon():
     login = compose()["services"]["id-login"]
     script = login["entrypoint"][-1]
     # Appended once (the marker), then Login v2's own entrypoint and command, unchanged.
-    assert "grep -q voronin-telegram-icon" in script
+    assert 'grep -qF "$$(head -n 1 "$$p")"' in script and "/patch/telegram-icon.css" in script
     assert script.rstrip().endswith("exec /app/entrypoint.sh node apps/login/server.js")
     css = (DEPLOY / "login" / "telegram-icon.css").read_text(encoding="utf-8")
     assert css.startswith("/* voronin-telegram-icon")
@@ -142,3 +144,17 @@ def test_console_only_through_the_gate():
     assert block.index("forward_auth") < block.index("reverse_proxy h2c://id-zitadel:8080")
     assert site.index("handle /ui/console*") < site.index("\thandle {\n\t\treverse_proxy h2c")
     assert "redir / /account 302" in site
+
+
+def test_no_account_switching_in_login_v2():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    assert "@login_accounts path /ui/v2/login/accounts /ui/v2/login/accounts/*" in site
+    assert "redir @login_accounts /ui/v2/login/loginname?{query} 302" in site
+    assert site.index("redir @login_accounts") < site.index("handle /ui/v2/login*")
+    css = (DEPLOY / "login" / "one-account.css").read_text(encoding="utf-8")
+    assert css.startswith("/* voronin-one-account")
+    assert 'a[href^="/ui/v2/login/accounts"]' in css
+    script = yaml.safe_load((DEPLOY / "compose.yml").read_text(encoding="utf-8"))["services"]["id-login"][
+        "entrypoint"
+    ][2]
+    assert "/patch/one-account.css" in script and "/patch/telegram-icon.css" in script

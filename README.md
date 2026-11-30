@@ -39,6 +39,9 @@ password stays, for the instance admin.
 account a browser signed in to and offer a picker. The async target on the event
 `session.user.checked` makes the bridge end that browser's sessions of other accounts, so a
 browser is signed in to one account at a time (services get back-channel logout).
+No switching either: Login v2's account picker («Додати інший обліковий запис») sends whoever lands
+on it to the sign-in page (deploy/site.caddy), and the switch arrow on its avatar chip is hidden
+(deploy/login/one-account.css). Another account means «Вийти», then signing in with it.
 
 **The console is for admins only** (docs/accounts.md, "The console: admins only"): id-bridge's gate
 in front of `/ui/console` and ZITADEL's own role check (`console` on the project ZITADEL,
