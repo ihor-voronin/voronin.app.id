@@ -1,68 +1,65 @@
 {% extends "base.html" %}
 {% import "brand.html" as brand %}
 {% block style %}
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-top: var(--space-5); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
   @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
-  .pair .card { min-width: 0; }
-  .pair h2 { margin: var(--space-3) 0 0; }
-  .tag { display: inline-block; padding: 2px var(--space-2); border: 1px solid currentColor; border-radius: var(--radius-sm);
-         font: 500 12px/16px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-  .tag-stays { color: var(--ok); }
-  .tag-goes { color: var(--danger); }
-  .mini { list-style: none; margin: var(--space-4) 0 0; padding: 0; }
-  .mini li { display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-2) 0; border-top: 1px solid var(--line); }
-  .mini li > div { min-width: 0; }
-  .mini .vo-method-name { font-size: 15px; line-height: 20px; }
-  .merge-warn { margin-top: var(--space-5); }
+  .pair .vo-card { min-width: 0; }
 {% endblock %}
 {% macro account_card(a, stays) %}
-<div class="card">
-  <span class="tag {{ 'tag-stays' if stays else 'tag-goes' }}">{{ "Лишається" if stays else "Зникне" }}</span>
-  <h2>{{ a.name }}</h2>
-  {% if a.created %}<p class="muted">Створений {{ a.created }}</p>{% endif %}
-  <ul class="mini" aria-label="Способи входу">
+<section class="vo-card" aria-label="{{ 'Акаунт, що лишається' if stays else 'Акаунт, що зникне' }}">
+  <div class="vo-card-head vo-cluster">
+    <h2 class="vo-h3">{{ a.name }}</h2>
+    {% if stays %}<span class="vo-tag vo-tag-ok">Лишається</span>{% else %}<span class="vo-tag vo-tag-danger">Зникне</span>{% endif %}
+  </div>
+  {% if a.created %}<p class="vo-muted">Створений {{ a.created }}</p>{% endif %}
+  <ul class="vo-rows" aria-label="Способи входу">
     {% for m in a.methods %}
-    <li>{{ brand.mark(m.kind) }}<div><p class="vo-method-name">{{ m.label }}</p>{% if m.name %}<p class="vo-method-detail">{{ m.name }}</p>{% endif %}</div></li>
+    <li class="vo-row">
+      <span class="vo-row-lead" aria-hidden="true">{{ brand.mark(m.kind) }}</span>
+      <span class="vo-row-main"><span class="vo-row-title">{{ m.label }}</span>{% if m.name %}<span class="vo-row-detail">{{ m.name }}</span>{% endif %}</span>
+    </li>
     {% endfor %}
   </ul>
-</div>
+</section>
 {% endmacro %}
 {% block content %}
-<p class="eyebrow">Акаунт</p>
-<h1>Об'єднати акаунти?</h1>
-<p class="lead">Цей спосіб входу вже має свій акаунт. Ви щойно увійшли в обидва, тож можете об'єднати їх в один.</p>
-
-<div class="pair">
-  {{ account_card(survivor, true) }}
-  {{ account_card(alias, false) }}
+<div class="vo-page-head">
+  <span class="vo-eyebrow">Акаунт</span>
+  <h1 class="vo-h1">Об'єднати акаунти?</h1>
+  <p class="vo-lead">Цей спосіб входу вже має свій акаунт. Ви щойно увійшли в обидва, тож можете об'єднати їх в один.</p>
 </div>
 
-<div class="merge-warn">
-{% call brand.notice("warn", "Після об'єднання лишиться один акаунт, і це не скасувати") %}
-  <ul>
-    <li>Лишається старший акаунт. Усі способи входу акаунта, що зникає, переходять до нього, а дані в
-      сервісах voronin.app переходять, щойно ви туди зайдете.</li>
-    {% if alias_has_own %}<li>Пароль і ключі доступу акаунта, що зникає, не переносяться.</li>{% endif %}
-    <li>Скасувати об'єднання самостійно не можна.</li>
-  </ul>
-{% endcall %}
-</div>
+<div class="vo-stack-lg vo-stack">
+  <div class="pair">
+    {{ account_card(survivor, true) }}
+    {{ account_card(alias, false) }}
+  </div>
 
-{% if stale %}
-<p class="lead">Для об'єднання підтвердьте вхід ще раз: з минулого входу минуло понад 10 хвилин.</p>
-<div class="actions">
-  <a class="vo-btn vo-btn-primary" href="/account/login?next=/account/merge&amp;fresh=1">Підтвердити вхід</a>
+  {% call brand.notice("warn", "Після об'єднання лишиться один акаунт, і це не скасувати") %}
+    <ul>
+      <li>Лишається старший акаунт. Усі способи входу акаунта, що зникає, переходять до нього, а дані в
+        сервісах voronin.app переходять, щойно ви туди зайдете.</li>
+      {% if alias_has_own %}<li>Пароль і ключі доступу акаунта, що зникає, не переносяться.</li>{% endif %}
+      <li>Скасувати об'єднання самостійно не можна.</li>
+    </ul>
+  {% endcall %}
+
+  {% if stale %}
+  <p class="vo-lead">Для об'єднання підтвердьте вхід ще раз: з минулого входу минуло понад 10 хвилин.</p>
+  <div class="vo-actions">
+    <a class="vo-btn vo-btn-primary" href="/account/login?next=/account/merge&amp;fresh=1">Підтвердити вхід</a>
+  </div>
+  {% else %}
+  <div class="vo-actions">
+    <form method="post" action="/account/merge">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="vo-btn vo-btn-primary" type="submit">Об'єднати</button>
+    </form>
+    <form method="post" action="/account/merge/cancel">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="vo-btn vo-btn-ghost" type="submit">Скасувати</button>
+    </form>
+  </div>
+  {% endif %}
 </div>
-{% else %}
-<div class="actions">
-  <form method="post" action="/account/merge">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="vo-btn vo-btn-primary" type="submit">Об'єднати</button>
-  </form>
-  <form method="post" action="/account/merge/cancel">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="vo-btn vo-btn-ghost" type="submit">Скасувати</button>
-  </form>
-</div>
-{% endif %}
 {% endblock %}

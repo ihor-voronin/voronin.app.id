@@ -742,6 +742,7 @@ ASSETS = {
     "tokens.css": "text/css; charset=utf-8",
     "components.css": "text/css; charset=utf-8",
     "iv.svg": "image/svg+xml",
+    "iv-app-icon.svg": "image/svg+xml",  # the header mark (voronin.app.brand assets/icons/iv-app-icon.svg)
     "iv-16.svg": "image/svg+xml",
     "apple-touch-icon.png": "image/png",
     "voronin-app-logo.svg": "image/svg+xml",
