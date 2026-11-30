@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import html
 import json
 import time
 
@@ -102,6 +103,17 @@ def test_privacy_page_in_ukrainian(client):
     for word in ("Telegram", "Google", "telegram_id", "видал"):
         assert word in text
     assert "/account/assets/tokens.css" in text and 'class="vo-footer"' in text  # the brand's page
+
+
+def test_privacy_page_covers_the_familys_analytics_and_errors(client):
+    """The family's one privacy policy (voronin.app.brand docs/guide/analytics.md): GA4 only with
+    consent, how to withdraw it, Sentry's error reports, and which sites have no analytics."""
+    text = html.unescape(client.get("/privacy").text)
+    no_analytics = "id.voronin.app, home.voronin.app, media.voronin.app і stats.voronin.app аналітики не мають"
+    for words in ("Google Analytics 4", "<code>_ga</code>", "14 місяців", "Налаштування cookies",
+                  "<code>vo_consent</code>", "Sentry", "90 днів", no_analytics):  # fmt: skip
+        assert words in text, words
+    assert "реклами чи аналітики" not in text and "не потрапляють в аналітику" in text
 
 
 def test_privacy_contact_is_escaped(client, monkeypatch):
