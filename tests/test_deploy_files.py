@@ -213,3 +213,19 @@ def test_login_card_patch():
     assert 'form:has(input[name="provider"][value="google"])' in css
     script = compose()["services"]["id-login"]["entrypoint"][-1]
     assert "/patch/login-card.css" in script
+
+
+def test_login_patches_reach_the_container_and_the_browser():
+    """A changed patch must recreate id-login (compose sees a new ID_LOGIN_PATCHES) and must not
+    sit in a browser's year-long cache of Next.js's stylesheet."""
+    import hashlib
+
+    names = ("telegram-icon.css", "one-account.css", "login-card.css")
+    patches = b"".join((DEPLOY / "login" / n).read_bytes().replace(b"\r\n", b"\n") for n in names)
+    digest = hashlib.sha256(patches).hexdigest()[:12]
+    env = compose()["services"]["id-login"]["environment"]
+    assert env["ID_LOGIN_PATCHES"] == digest, f"update ID_LOGIN_PATCHES in deploy/compose.yml to {digest}"
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    assert "@login_css path /ui/v2/login/_next/static/chunks/*.css" in site
+    assert 'header_down Cache-Control "no-cache"' in site
+    assert site.index("handle @login_css") < site.index("handle /ui/v2/login*")

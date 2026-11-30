@@ -58,6 +58,9 @@ services:
       ZITADEL_SERVICE_USER_TOKEN_FILE: /state/login-client.pat
       ZITADEL_SESSION_COOKIE_SECRET: ${ID_LOGIN_COOKIE_SECRET:?}
       CUSTOM_REQUEST_HEADERS: Host:id.voronin.app,X-Forwarded-Proto:https
+      # The patches are appended once, when the container starts; a new value (the hash of
+      # deploy/login/*.css, checked by a test) makes the deploy recreate it with the new ones.
+      ID_LOGIN_PATCHES: "1ae12d6731d4"
     volumes:
       - ./state:/state:ro
       - ./telegram-icon.css:/patch/telegram-icon.css:ro
