@@ -584,3 +584,11 @@ class FixedNow(datetime):
     @classmethod
     def now(cls, tz=None):
         return datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+
+
+def test_home_role_family_in_words(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    api.role_store["me"] = [("home.voronin.app", ["family"])]
+    sign_in(client)
+    section = text(client.get("/account")).split('id="services-h"')[1].split('id="linked"')[0]
+    assert "Дім" in section and "vo-tag\">Сім'я" in section and ">family<" not in section
