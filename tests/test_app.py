@@ -101,3 +101,10 @@ def test_privacy_page_in_ukrainian(client):
     assert "Політика конфіденційності" in text
     for word in ("Telegram", "Google", "telegram_id", "видал"):
         assert word in text
+    assert "/account/assets/tokens.css" in text and 'class="vo-footer"' in text  # the brand's page
+
+
+def test_privacy_contact_is_escaped(client, monkeypatch):
+    monkeypatch.setenv("ID_PRIVACY_CONTACT", "<b>me@example.com</b>")
+    text = client.get("/privacy").text
+    assert "&lt;b&gt;me@example.com&lt;/b&gt;" in text and "<b>me@example.com" not in text
