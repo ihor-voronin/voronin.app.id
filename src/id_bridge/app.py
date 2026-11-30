@@ -17,15 +17,12 @@ Every call must carry a valid `ZITADEL-Signature` for that target's own key
 
 from __future__ import annotations
 
-import html
 import json
 import logging
 import os
 import time
 from collections.abc import Callable
 from functools import cache
-from importlib.resources import files
-from string import Template
 from typing import Annotated, Any
 
 import httpx
@@ -33,7 +30,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from id_bridge.account_web import account_context, message
+from id_bridge.account_web import account_context, message, render
 from id_bridge.account_web import router as account_router
 from id_bridge.intent import patch_intent
 from id_bridge.providers import Idps
@@ -51,7 +48,7 @@ app.include_router(account_router)
 @app.exception_handler(ZitadelError)
 async def zitadel_failed(request: Request, exc: ZitadelError) -> HTMLResponse:
     log.error("%s: ZITADEL call failed: %s", request.url.path, exc)
-    return message("Сервер входу зараз не відповідає як слід. Спробуйте трохи пізніше.", status=502, back=True)
+    return message("Сервер входу зараз не відповідає", "Спробуйте трохи пізніше.", status=502, back=True)
 
 
 DEFAULT_EMAIL_DOMAIN = "users.id.voronin.app"
@@ -168,8 +165,7 @@ async def telegram_token(request: Request, adapter: TelegramAdapter) -> JSONResp
 async def privacy() -> HTMLResponse:
     """The privacy policy Google's consent screen links to (https://id.voronin.app/privacy)."""
     contact = os.environ.get("ID_PRIVACY_CONTACT") or "адреса підтримки, яку показує екран входу Google"
-    page = Template(files("id_bridge").joinpath("privacy.html").read_text(encoding="utf-8"))
-    return HTMLResponse(page.safe_substitute(contact=html.escape(contact)))
+    return HTMLResponse(render("privacy.html", title="Політика конфіденційності", contact=contact))
 
 
 @app.get("/healthz")
