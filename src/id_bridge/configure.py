@@ -322,6 +322,19 @@ def clients(base: str) -> tuple[ClientApp, ...]:
             "https://homebrew.voronin.app/api/v1/auth/backchannel-logout",
             service="homebrew",
         ),
+        # home.voronin.app (voronin.app.home), «Дім»: the family's private service. A public client like
+        # dnd's; only the role `family` lets in (its own check, a 403 otherwise). telegram_id is in the
+        # id_token as for every client. Who is family: configure.env ID_HOME_FAMILY.
+        ClientApp(
+            "home.voronin.app",
+            "home",
+            ("https://home.voronin.app/auth/callback",),
+            ("https://home.voronin.app/",),
+            "https://home.voronin.app/auth/backchannel-logout",
+            service="home",
+            roles=(("family", "Сім'я"),),
+            grant_env="ID_HOME_FAMILY",
+        ),
         # stats.voronin.app (voronin.app.stats): the owner's Grafana. Grafana's Generic OAuth wants a
         # secret, and lets in only the role `admin` (role_attribute_strict, its own check).
         ClientApp(
