@@ -501,8 +501,9 @@ def test_gate_lets_the_admin_in_and_refuses_others(client, api):
     assert client.get("/account/gate/console", headers={"Sec-Fetch-Dest": "document"}).status_code == 204
     sign_in(client, admin=False)
     refused = client.get("/account/gate/console", headers={"Sec-Fetch-Dest": "document"})
-    assert refused.status_code == 403 and "Консоль доступна лише адміністратору" in text(refused)
-    assert 'href="/account"' in text(refused)
+    assert refused.status_code == 403 and "лише для адміністратора voronin.app" in text(refused)
+    assert 'class="vo-status-page"' in text(refused)
+    assert 'href="https://id.voronin.app/account"' in text(refused)  # «Мій акаунт»
     # Scripts and data of the console are not pages: ZITADEL's own role check guards the data.
     assert client.get("/account/gate/console", headers={"Sec-Fetch-Dest": "script"}).status_code == 204
 

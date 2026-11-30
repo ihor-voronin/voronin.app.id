@@ -50,6 +50,11 @@ in front of `/ui/console`. Everyone else has the account page.
 `oidc_session.added` records, per person, which voronin.app service they signed in to and when;
 the account page lists them in «Сервіси» with their roles there.
 
+**Error pages** (`src/id_bridge/errors.py`): id-bridge answers 4xx and 500 with voronin.app.brand's
+`pages/id/<code>.html` (in `static/status/`) and the real status code; a 500 has a request id that is
+also in the log, never details. `/bridge/*` answers `application/problem+json`. The edge serves the
+brand's 502/503/504 and «Вхід оновлюється» during a deploy (`import status id`, vps-infra).
+
 **The account page** (`https://id.voronin.app/account`, [docs/accounts.md](docs/accounts.md)): the
 person's sign-in methods, "Прив'язати …" for each provider, unlinking, and merging two accounts
 (the older one stays, services get `merged_subs`).

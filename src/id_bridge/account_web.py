@@ -33,7 +33,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from id_bridge import accounts, services, signed
+from id_bridge import accounts, errors, services, signed
 from id_bridge.accounts import LinkDecision, MergeRefused
 from id_bridge.providers import Idps
 from id_bridge.zitadel_api import Link, User, Zitadel, ZitadelError
@@ -461,8 +461,7 @@ def console_gate(request: Request, ctx: Ctx) -> Response:
         return to_login(gate_target(request))
     if session["admin"]:
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
-    return message("Консоль доступна лише адміністратору", "Ваш акаунт, способи входу й ролі на сторінці акаунта.",
-                   status=403, tone="warn", back=True)  # fmt: skip
+    return errors.status_page(403)  # the brand's «Немає доступу … лише для адміністратора voronin.app»
 
 
 @router.get("/account/login")
