@@ -688,7 +688,8 @@ ASSETS = {
     "og.png": "image/png",  # the link preview (voronin.app.brand assets/icons/og.png), also at /og.png
     "account.js": "text/javascript; charset=utf-8",
     # The services' favicons (voronin.app.brand assets/projects/<slug>/favicon-32.svg) for «Ролі».
-    **{f"project-{slug}.svg": "image/svg+xml" for slug in ("id", "dnd", "homebrew", "lol", "media")},
+    # Every project of the brand's projects.json: a new service needs that file and its icon only.
+    **{project.icon: "image/svg+xml" for project in services.projects().values()},
     # JetBrains Mono (OFL, The JetBrains Mono Project Authors): eyebrows, addresses, role keys.
     **{
         f"jetbrains-mono-{subset}-{weight}-normal.woff2": "font/woff2"

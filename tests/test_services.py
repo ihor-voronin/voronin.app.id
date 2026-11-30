@@ -119,3 +119,10 @@ def test_event_target_skips_the_account_page_and_needs_the_signature(api):
     headers["ZITADEL-Signature"] = headers["ZITADEL-Signature"][:-2] + "00"
     assert TestClient(app).post("/bridge/service", content=raw, headers=headers).status_code == 400
     assert api.users == {}
+
+
+def test_every_project_has_its_icon():
+    from importlib.resources import files
+
+    for project in services.projects().values():
+        assert files("id_bridge").joinpath("static", project.icon).is_file(), project.slug
