@@ -158,3 +158,10 @@ def test_no_account_switching_in_login_v2():
         "entrypoint"
     ][2]
     assert "/patch/one-account.css" in script and "/patch/telegram-icon.css" in script
+
+
+def test_nothing_indexed_and_a_link_preview():
+    site = (DEPLOY / "site.caddy").read_text(encoding="utf-8")
+    assert 'X-Robots-Tag "noindex, nofollow"' in site
+    assert re.search(r'handle /robots\.txt \{.*?respond "User-agent: \*\nDisallow: /\n" 200', site, re.DOTALL)
+    assert re.search(r"handle /og\.png \{\s*rewrite \* /account/assets/og\.png\s*reverse_proxy id-bridge:8000", site)

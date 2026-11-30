@@ -679,6 +679,7 @@ def logout(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response
 
 ASSETS = {
     "telegram-logo.svg": "image/svg+xml",
+    "og.png": "image/png",  # the link preview (voronin.app.brand assets/icons/og.png), also at /og.png
     "account.js": "text/javascript; charset=utf-8",
     # The services' favicons (voronin.app.brand assets/projects/<slug>/favicon-32.svg) for «Ролі».
     **{f"project-{slug}.svg": "image/svg+xml" for slug, _ in PROJECTS.values()},

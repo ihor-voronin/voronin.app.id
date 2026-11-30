@@ -546,3 +546,14 @@ def test_assets_are_versioned_by_content(client, api):
     page = text(client.get("/account"))
     assert re.search(r'href="/account/assets/components\.css\?v=[0-9a-f]{10}"', page)
     assert '"/account/assets/components.css"' not in page
+
+
+def test_pages_are_noindex_with_a_preview_and_discord_has_its_mark(client, api):
+    api.add("me", "2026-01-01", TG_A)
+    sign_in(client)
+    page = text(client.get("/account"))
+    assert '<meta name="robots" content="noindex, nofollow">' in page
+    assert '<meta property="og:image" content="https://id.voronin.app/og.png">' in page
+    assert 'fill="#5865F2"' in page  # Discord's own mark, not a key
+    og = client.get("/account/assets/og.png")
+    assert og.status_code == 200 and og.content.startswith(b"\x89PNG")

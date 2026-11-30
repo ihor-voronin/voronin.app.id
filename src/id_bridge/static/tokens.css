@@ -59,6 +59,11 @@
   --nav-width: 200px;
   --display-weight: 600;
   --display-tracking: -0.01em;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-slow: 240ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --font-sans: "Onest", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --font-provider: Roboto, "Segoe UI", system-ui, sans-serif;
