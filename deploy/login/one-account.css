@@ -1,0 +1,11 @@
+/* voronin-one-account
+ * One account per browser (README, "One account per browser"): Login v2 never offers to switch
+ * to another account. The avatar chip on its password, two-factor and passkey pages has a
+ * dropdown arrow linking to its account picker (/accounts); it goes. The picker itself is not
+ * reachable either: Caddy sends /ui/v2/login/accounts to the sign-in page (deploy/site.caddy).
+ * To use another account: sign out, then sign in with it.
+ * id-login appends this file to Login v2's stylesheets when it starts (deploy/compose.yml).
+ */
+a[href^="/ui/v2/login/accounts"] {
+  display: none !important;
+}

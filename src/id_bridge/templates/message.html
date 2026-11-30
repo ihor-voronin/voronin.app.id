@@ -6,7 +6,7 @@
   {% if back or login %}
   <div class="actions">
     {% if login %}<a class="vo-btn vo-btn-primary" href="/account/login">Увійти</a>{% endif %}
-    {% if back %}<a class="vo-btn vo-btn-secondary" href="/account">До акаунта</a>{% endif %}
+    {% if back %}<a class="vo-btn {{ 'vo-btn-secondary' if login else 'vo-btn-primary' }}" href="/account">До акаунта</a>{% endif %}
   </div>
   {% endif %}
 </section>

@@ -22,6 +22,7 @@ class ZitadelError(RuntimeError):
     def __init__(self, method: str, path: str, status: int, message: str) -> None:
         super().__init__(f"{method} {path}: {status} {message}")
         self.status = status
+        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,7 @@ class User:
     methods: set[str] = field(default_factory=set)
     metadata: dict[str, str] = field(default_factory=dict)
     is_member: bool = False
+    admin_roles: list[str] = field(default_factory=list)  # IAM_OWNER, ORG_OWNER, … of its memberships
 
     @property
     def active(self) -> bool:
@@ -122,8 +124,25 @@ class Zitadel:
         user.links = self.links(user_id)
         user.methods = set(self.call("GET", f"/v2/users/{user_id}/authentication_methods").get("authMethodTypes", []))
         user.metadata = self.metadata(user_id)
-        user.is_member = bool(self.call("POST", f"/management/v1/users/{user_id}/memberships/_search").get("result"))
+        memberships = self.call("POST", f"/management/v1/users/{user_id}/memberships/_search").get("result", [])
+        user.is_member = bool(memberships)
+        user.admin_roles = sorted({role for m in memberships for role in m.get("roles", [])})
         return user
+
+    def roles(self, user_id: str) -> list[tuple[str, list[str]]]:
+        """The user's roles in the services: (project name, role keys), as the account page shows them."""
+        result = self.call("POST", "/management/v1/users/grants/_search",
+                           {"queries": [{"userIdQuery": {"userId": user_id}}]}).get("result", [])  # fmt: skip
+        return sorted((str(r.get("projectName", "")), list(r.get("roleKeys", []))) for r in result)
+
+    def password_rules(self) -> dict[str, Any]:
+        """The instance's password complexity: minLength, requiresUppercase/Lowercase/Number/Symbol."""
+        return self.call("GET", "/v2/settings/password/complexity").get("settings") or {}
+
+    def set_password(self, user_id: str, current: str, new: str) -> None:
+        """ZITADEL checks `current` itself (COMMAND-3M0fs when it is wrong) and the complexity policy."""
+        body = {"newPassword": {"password": new, "changeRequired": False}, "currentPassword": current}
+        self.call("POST", f"/v2/users/{user_id}/password", body)
 
     def links(self, user_id: str) -> list[Link]:
         result = self.call("POST", f"/v2/users/{user_id}/links/_search").get("result", [])

@@ -5,33 +5,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Вхід · voronin.app">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:title" content="{{ title or "Акаунт" }}">
+<meta property="og:description" content="Один вхід у всі сервіси voronin.app: через Google чи Telegram.">
+<meta property="og:image" content="https://id.voronin.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Вхід · id.voronin.app">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0c111b">
-<link rel="icon" href="/account/assets/iv.svg" type="image/svg+xml">
-<link rel="icon" href="/account/assets/iv-16.svg" sizes="16x16" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/account/assets/apple-touch-icon.png">
+<link rel="icon" href="{{ asset("iv.svg") }}" type="image/svg+xml">
+<link rel="icon" href="{{ asset("iv-16.svg") }}" sizes="16x16" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ asset("apple-touch-icon.png") }}">
 <title>{{ title or "Акаунт" }} · voronin.app</title>
 {#- The voronin.app brand «Сигнал», dark only: its tokens and components as they are, then the layout of these pages. #}
-<link rel="stylesheet" href="/account/assets/tokens.css">
-<link rel="stylesheet" href="/account/assets/components.css">
+<link rel="stylesheet" href="{{ asset("tokens.css") }}">
+<link rel="stylesheet" href="{{ asset("components.css") }}">
 <style>
-  @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-cyrillic-400-normal.woff2) format("woff2");
+  @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url({{ asset("onest-cyrillic-400-normal.woff2") }}) format("woff2");
                unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: Onest; font-weight: 500; font-display: swap; src: url(/account/assets/onest-cyrillic-500-normal.woff2) format("woff2");
+  @font-face { font-family: Onest; font-weight: 500; font-display: swap; src: url({{ asset("onest-cyrillic-500-normal.woff2") }}) format("woff2");
                unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-cyrillic-600-normal.woff2) format("woff2");
+  @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url({{ asset("onest-cyrillic-600-normal.woff2") }}) format("woff2");
                unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-  @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url(/account/assets/onest-latin-400-normal.woff2) format("woff2");
+  @font-face { font-family: Onest; font-weight: 400; font-display: swap; src: url({{ asset("onest-latin-400-normal.woff2") }}) format("woff2");
                unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
-  @font-face { font-family: Onest; font-weight: 500; font-display: swap; src: url(/account/assets/onest-latin-500-normal.woff2) format("woff2");
+  @font-face { font-family: Onest; font-weight: 500; font-display: swap; src: url({{ asset("onest-latin-500-normal.woff2") }}) format("woff2");
                unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
-  @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url(/account/assets/onest-latin-600-normal.woff2) format("woff2");
+  @font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url({{ asset("onest-latin-600-normal.woff2") }}) format("woff2");
+               unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url({{ asset("jetbrains-mono-cyrillic-400-normal.woff2") }}) format("woff2");
+               unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url({{ asset("jetbrains-mono-cyrillic-500-normal.woff2") }}) format("woff2");
+               unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url({{ asset("jetbrains-mono-latin-400-normal.woff2") }}) format("woff2");
+               unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url({{ asset("jetbrains-mono-latin-500-normal.woff2") }}) format("woff2");
                unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
   * { box-sizing: border-box; }
-  body { min-height: 100vh; display: flex; flex-direction: column; }
-  .page { width: 100%; max-width: 640px; margin: 0 auto; padding: var(--space-6) var(--space-4) 0; flex: 1; display: flex; flex-direction: column; }
-  .page > main { flex: 1; }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
-  .top img { display: block; height: 28px; width: auto; }
+  body { min-height: 100vh; display: flex; flex-direction: column; margin: 0; }
+  /* The brand's shell: SiteHeader, the page (vo-page; a narrow column for single-purpose pages), SiteFooter. */
+  body > main { flex: 1; }
+  .vo-page.narrow { max-width: 688px; }
+  .vo-header-end { margin-left: auto; }
   h1 { margin: 0; font: 600 32px/38px var(--font-sans); letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
   h2 { margin: 0 0 var(--space-2); font: 600 18px/24px var(--font-sans); text-wrap: balance; overflow-wrap: anywhere; }
   p { margin: 0; }
@@ -68,24 +87,33 @@
                           align-items: center; row-gap: var(--space-2); }
     .vo-method > .vo-idp-logo { align-self: start; margin-top: 1px; }
   }
-  .page > .vo-footer { margin-top: var(--space-8); padding-left: 0; padding-right: 0; }
+  /* The account page on the brand kit (vo-section, vo-toc, vo-rows, vo-field, vo-tag). */
+  .page-notice { margin-bottom: var(--space-5); }
+  .vo-row-end form { display: contents; }
+  .vo-row-lead img, .vo-row-lead svg { display: block; width: 20px; height: 20px; }
+  .section-card { margin-top: var(--space-4); }
+  .password-form { max-width: none; }
+  .password-form .vo-field { max-width: 420px; }
+  .vo-card-owner .vo-lead { margin-bottom: var(--space-4); }
+  .vo-tag.vo-mono { font-family: var(--font-mono); font-size: 12px; }
+  body > .vo-footer { width: 100%; max-width: var(--page-width); margin: 0 auto; }
   @media (max-width: 420px) {
-    .page { padding-top: var(--space-5); }
-    h1 { font-size: 24px; line-height: 30px; }
+    h1, .vo-h1 { font-size: 24px; line-height: 30px; }
   }
   {%- block style %}{% endblock %}
 </style>
 </head>
 <body>
-<div class="page">
-  <header class="top">
-    <img src="/account/assets/voronin-app-logo.svg" alt="voronin.app" width="184" height="28">
-    {%- block header %}{% endblock %}
-  </header>
-  <main>
-  {% block content %}{% endblock %}
-  </main>
-  {{ brand.footer(year) }}
-</div>
+<header class="vo-header">
+  <a class="vo-header-brand" href="/account">
+    <img src="{{ asset("iv.svg") }}" alt="" width="28" height="28">
+    <span class="vo-header-name">id</span><span class="vo-header-domain">.voronin.app</span>
+  </a>
+  <div class="vo-header-end">{% block header %}{% endblock %}</div>
+</header>
+<main class="vo-page{% if not wide %} narrow{% endif %}">
+{% block content %}{% endblock %}
+</main>
+{{ brand.footer(year) }}
 </body>
 </html>

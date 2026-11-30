@@ -23,3 +23,4 @@ migrate_state = true
 "database.env" = "deploy/secrets/database.env" # the app role's DSN
 "zitadel.yaml" = "deploy/zitadel.yaml"
 "telegram-icon.css" = "deploy/login/telegram-icon.css" # id-login: the Telegram button's icon
+"one-account.css" = "deploy/login/one-account.css"     # id-login: no account switching

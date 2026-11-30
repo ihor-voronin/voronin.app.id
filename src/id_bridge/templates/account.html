@@ -1,64 +1,179 @@
 {% extends "base.html" %}
 {% import "brand.html" as brand %}
+{% set wide = True %}
 {% block header %}
 <form method="post" action="/account/logout">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="vo-btn vo-btn-ghost" type="submit">Вийти</button>
+  <button class="vo-btn vo-btn-ghost vo-btn-sm" type="submit">Вийти</button>
 </form>
 {% endblock %}
 {% block content %}
-<p class="eyebrow">Акаунт</p>
-<h1>{{ user.name }}</h1>
-{% if user.created %}<p class="lead">Акаунт voronin.app, створений {{ user.created }}</p>{% endif %}
+<div class="vo-page-head">
+  <span class="vo-eyebrow">Акаунт</span>
+  <h1 class="vo-h1">{{ user.name }}</h1>
+  {% if user.created %}<p class="vo-lead">Акаунт voronin.app, створений {{ user.created }}.</p>{% endif %}
+</div>
 
-{% if notice %}{{ brand.notice(notice.tone, notice.title, notice.text) }}{% endif %}
+{% if notice %}<div class="page-notice">{{ brand.notice(notice.tone, notice.title, notice.text) }}</div>{% endif %}
 
-<section class="section" aria-labelledby="methods-title">
-  <h2 id="methods-title">Способи входу</h2>
-  <p>{% if can_link %}Прив'яжіть ще один спосіб, і він вестиме в цей самий акаунт у всіх сервісах
-    voronin.app.{% else %}Усі доступні способи входу вже прив'язані.{% endif %}</p>
-  <ul class="methods">
-    {% for m in rows %}
-    <li class="vo-method">
-      {{ brand.mark(m.kind) }}
-      <div class="vo-method-main">
-        <p class="vo-method-name">{{ m.label }}</p>
-        {% if not m.linked %}<p class="vo-method-detail">Не прив'язано</p>
-        {% elif m.name %}<p class="vo-method-detail">{{ m.name }}</p>{% endif %}
-        {% if m.idp_id and not m.can_unlink %}<p class="method-hint" id="only-{{ loop.index }}">Це єдиний спосіб входу</p>{% endif %}
+<div class="vo-with-toc">
+  <nav class="vo-toc" aria-label="Розділи сторінки">
+    <a href="#linked" aria-current="true">Прив'язані акаунти</a>
+    {% if security %}<a href="#security">Пароль та безпека</a>{% endif %}
+    <a href="#roles">Ролі</a>
+    {% if admin %}<a href="#admin">Адміністрування</a>{% endif %}
+  </nav>
+
+  <div>
+    <section class="vo-section" id="linked" aria-labelledby="linked-h">
+      <div class="vo-section-head">
+        <h2 class="vo-h2" id="linked-h">Прив'язані акаунти</h2>
+        <p class="vo-lead">{% if can_link %}Входьте будь-яким з них: це той самий акаунт у всіх сервісах voronin.app.{% else %}Усі доступні акаунти вже прив'язані.
+          Входьте будь-яким з них: це той самий акаунт.{% endif %}</p>
       </div>
-      {% if m.linked %}<span class="vo-method-state">Прив'язано</span>{% endif %}
-      {% if not m.linked %}
-      <form class="method-action" method="post" action="/account/link">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="kind" value="{{ m.kind }}">
-        <button class="vo-btn vo-btn-secondary" type="submit">Прив'язати</button>
-      </form>
-      {% elif m.idp_id and m.can_unlink %}
-      <form class="method-action" method="post" action="/account/unlink">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="idp_id" value="{{ m.idp_id }}">
-        <input type="hidden" name="external_id" value="{{ m.external_id }}">
-        <button class="vo-btn vo-btn-ghost" type="submit">Відв'язати</button>
-      </form>
-      {% elif m.idp_id %}
-      <button class="vo-btn vo-btn-ghost method-action" type="button" disabled aria-describedby="only-{{ loop.index }}">Відв'язати</button>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
+      <ul class="vo-rows">
+        {% for m in rows %}
+        <li class="vo-row">
+          <span class="vo-row-lead" aria-hidden="true">{{ brand.mark(m.kind) }}</span>
+          <span class="vo-row-main">
+            <span class="vo-row-title">{{ m.label }}</span>
+            {% if not m.linked %}<span class="vo-row-text">Не прив'язано</span>
+            {% else %}{% if m.name %}<span class="vo-row-detail">{{ m.name }}</span>{% endif %}
+            {% if m.idp_id and not m.can_unlink %}<span class="vo-row-text" id="only-{{ loop.index }}">Це єдиний спосіб входу: спершу прив'яжіть інший.</span>{% endif %}{% endif %}
+          </span>
+          <span class="vo-row-end">
+            {% if not m.linked %}
+            <form method="post" action="/account/link">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="kind" value="{{ m.kind }}">
+              <button class="vo-btn vo-btn-secondary vo-btn-sm" type="submit">Прив'язати</button>
+            </form>
+            {% else %}
+            <span class="vo-status vo-status-ok">Прив'язано</span>
+            {% if m.idp_id and m.can_unlink %}
+            <form method="post" action="/account/unlink">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="idp_id" value="{{ m.idp_id }}">
+              <input type="hidden" name="external_id" value="{{ m.external_id }}">
+              <button class="vo-btn vo-btn-ghost vo-btn-sm" type="submit">Відв'язати</button>
+            </form>
+            {% elif m.idp_id %}
+            <button class="vo-btn vo-btn-ghost vo-btn-sm" type="button" disabled aria-describedby="only-{{ loop.index }}">Відв'язати</button>
+            {% endif %}
+            {% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
 
-<section class="section card" id="merge" aria-labelledby="merge-title">
-  <h2 id="merge-title">Є ще один акаунт?</h2>
-  <p>Якщо ви колись входили іншим способом і маєте окремий акаунт (наприклад, з іншими персонажами в dnd),
-    його можна об'єднати з цим.</p>
-  {% if can_link %}
-  <p class="muted">Натисніть «Прив'язати» біля того способу входу й увійдіть ним. Ми побачимо, що він уже має
-    свій акаунт, і запропонуємо об'єднати два акаунти в один: з усіма способами входу й даними в сервісах.</p>
-  {% else %}
-  <p class="muted">Спершу відв'яжіть тут спосіб того ж типу, що й у другому акаунті, а тоді прив'яжіть спосіб
-    другого акаунта: ми запропонуємо їх об'єднати.</p>
-  {% endif %}
-</section>
+      <div class="vo-card section-card" id="merge">
+        <div class="vo-card-head"><h3 class="vo-h3">Є ще один акаунт?</h3></div>
+        <div class="vo-stack-sm vo-stack">
+          <p>Якщо ви колись входили іншим способом і маєте окремий акаунт (наприклад, з іншими персонажами в dnd),
+            його можна об'єднати з цим.</p>
+          {% if can_link %}
+          <p class="vo-muted">Натисніть «Прив'язати» біля того способу входу й увійдіть ним. Ми побачимо, що він уже має
+            свій акаунт, і запропонуємо об'єднати два акаунти в один: з усіма способами входу й даними в сервісах.</p>
+          {% else %}
+          <p class="vo-muted">Спершу відв'яжіть тут спосіб того ж типу, що й у другому акаунті, а тоді прив'яжіть спосіб
+            другого акаунта: ми запропонуємо їх об'єднати.</p>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    {% if security %}
+    <section class="vo-section" id="security" aria-labelledby="security-h">
+      <div class="vo-section-head">
+        <h2 class="vo-h2" id="security-h">Пароль та безпека</h2>
+        <p class="vo-lead">Цей акаунт входить і з паролем. Google і Telegram працюють без нього.</p>
+      </div>
+      <div class="vo-stack-lg vo-stack">
+        <form class="vo-card vo-form password-form" method="post" action="/account/password" novalidate>
+          <div class="vo-card-head"><h3 class="vo-h3">Змінити пароль</h3></div>
+          {% if password_errors %}{{ brand.notice("error", "Пароль не змінено", "Виправте позначені поля.") }}{% endif %}
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% set fields = [("current", "Поточний пароль", "current-password", ""),
+                           ("new", "Новий пароль", "new-password", rules),
+                           ("repeat", "Новий пароль ще раз", "new-password", "")] %}
+          {% set first = password_errors | first %}
+          {% for name, label, autocomplete, hint in fields %}
+          {% set error = password_errors.get(name) %}
+          {% set described = ((["pw-" ~ name ~ "-err"] if error else []) + (["pw-" ~ name ~ "-hint"] if hint else [])) | join(" ") %}
+          <div class="vo-field">
+            <label class="vo-label" for="pw-{{ name }}">{{ label }}</label>
+            <div class="vo-input-wrap">
+              <input class="vo-input" id="pw-{{ name }}" name="{{ name }}" type="password" autocomplete="{{ autocomplete }}" required
+                     {%- if described %} aria-describedby="{{ described }}"{% endif %}
+                     {%- if error %} aria-invalid="true"{% endif %}{% if name == first %} autofocus{% endif %}>
+              <button class="vo-input-btn" type="button" aria-pressed="false" aria-label="Показати пароль" data-toggle="pw-{{ name }}">{{ brand.icon("eye") }}</button>
+            </div>
+            {% if error %}<p class="vo-error" id="pw-{{ name }}-err">{{ error }}</p>{% endif %}
+            {% if hint %}<p class="vo-hint" id="pw-{{ name }}-hint">{{ hint }}</p>{% endif %}
+          </div>
+          {% endfor %}
+          <div class="vo-actions"><button class="vo-btn vo-btn-primary" type="submit">Змінити пароль</button></div>
+        </form>
+
+        {% if security.admin %}
+        <ul class="vo-rows" aria-label="Інші способи захисту">
+          <li class="vo-row">
+            <span class="vo-row-lead" aria-hidden="true">{{ brand.icon("key") }}</span>
+            <span class="vo-row-main"><span class="vo-row-title">Ключі доступу</span><span class="vo-row-text">Вхід відбитком чи обличчям, без пароля.</span></span>
+            <span class="vo-row-end">
+              {% if security.passkey %}<span class="vo-status vo-status-ok">Налаштовано</span>{% else %}<span class="vo-status vo-status-off">Не налаштовано</span>{% endif %}
+              <a class="vo-link" href="{{ console }}users/me">Керувати в консолі</a>
+            </span>
+          </li>
+          <li class="vo-row">
+            <span class="vo-row-lead" aria-hidden="true">{{ brand.icon("shield") }}</span>
+            <span class="vo-row-main"><span class="vo-row-title">Двофакторна автентифікація</span><span class="vo-row-text">Код із застосунку чи ключ безпеки після пароля.</span></span>
+            <span class="vo-row-end">
+              {% if security.mfa %}<span class="vo-status vo-status-ok">{{ security.mfa | join(", ") }}</span>{% else %}<span class="vo-status vo-status-off">Не налаштовано</span>{% endif %}
+              <a class="vo-link" href="{{ console }}users/me">Керувати в консолі</a>
+            </span>
+          </li>
+        </ul>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="vo-section" id="roles" aria-labelledby="roles-h">
+      <div class="vo-section-head">
+        <h2 class="vo-h2" id="roles-h">Ролі</h2>
+        <p class="vo-lead">Що вам можна в кожному сервісі. Ролі видає адміністратор, тут їх можна лише переглянути.</p>
+      </div>
+      {% if roles %}
+      <ul class="vo-rows">
+        {% for r in roles %}
+        <li class="vo-row">
+          <span class="vo-row-lead">{% if r.icon %}<img src="{{ asset(r.icon) }}" alt="" width="20" height="20">{% endif %}</span>
+          <span class="vo-row-main"><span class="vo-row-title">{{ r.title }}</span>{% if r.host %}<span class="vo-row-detail">{{ r.host }}</span>{% endif %}</span>
+          <span class="vo-row-end"><ul class="vo-tags">
+            {% for tag in r.tags %}<li class="vo-tag{% if tag.tone %} vo-tag-{{ tag.tone }}{% endif %}{% if tag.key %} vo-mono{% endif %}">{{ tag.label }}</li>{% endfor %}
+          </ul></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p><span class="vo-tag vo-tag-quiet">Звичайний користувач</span></p>
+      {% endif %}
+    </section>
+
+    {% if admin %}
+    <section class="vo-section" id="admin" aria-labelledby="admin-h">
+      <div class="vo-section-head">
+        <div class="vo-cluster"><h2 class="vo-h2" id="admin-h">Адміністрування</h2><span class="vo-tag vo-tag-owner">лише адміністратор</span></div>
+      </div>
+      <div class="vo-card vo-card-owner">
+        <div class="vo-card-head"><h3 class="vo-h3">Консоль ZITADEL</h3></div>
+        <p class="vo-lead">Користувачі, призначення ролей, метадані й налаштування id.voronin.app. Інші люди консолі не бачать.</p>
+        <div class="vo-actions"><a class="vo-btn vo-btn-secondary" href="{{ console }}">Відкрити консоль</a></div>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+<script src="{{ asset("account.js") }}" defer></script>
 {% endblock %}
