@@ -333,6 +333,12 @@ def test_telegram_logo_asset(client):
 def test_brand_assets(client):
     icon = client.get("/account/assets/iv.svg")
     assert icon.status_code == 200 and icon.headers["content-type"].startswith("image/svg+xml")
-    font = client.get("/account/assets/onest-cyrillic-400-normal.woff2")
-    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
-    assert font.content.startswith(b"wOF2")
+    for weight in (400, 500, 600):
+        font = client.get(f"/account/assets/onest-cyrillic-{weight}-normal.woff2")
+        assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+        assert font.content.startswith(b"wOF2")
+    for name in ("tokens.css", "components.css"):
+        css = client.get(f"/account/assets/{name}")
+        assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
+    assert "--accent: #6ad7e5" in client.get("/account/assets/tokens.css").text
+    assert client.get("/account/assets/voronin-app-logo.svg").content.startswith(b"<svg")

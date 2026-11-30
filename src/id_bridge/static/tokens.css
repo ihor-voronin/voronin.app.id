@@ -1,0 +1,147 @@
+/* Vendored from ihor-voronin/voronin.app.brand@51db61f (branch family), css/tokens.css. Update by copying, not by hand. */
+/* voronin.app brand tokens: generated from tokens/tokens.json by scripts/build.mjs. Do not edit by hand. */
+
+/* dark: the primary theme, also the default when nothing is set. */
+:root, [data-theme="dark"] {
+  --bg: #0c111b;
+  --surface: #131a27;
+  --surface-raised: #1a2333;
+  --line: #243046;
+  --field-line: #66738c;
+  --ink: #e6ecf5;
+  --ink-muted: #8e9ab0;
+  --accent: #6ad7e5;
+  --accent-text: #6ad7e5;
+  --on-accent: #06222a;
+  --accent-soft: #10313a;
+  --focus-ring: var(--accent-text);
+  --link: var(--accent-text);
+  --danger: #ff8f8a;
+  --danger-soft: #3a1a1f;
+  --ok: #6fd39b;
+  --ok-soft: #12301f;
+  --warn: #f2c46d;
+  --warn-soft: #33280f;
+  --idp-bg: #131314;
+  --idp-line: #8e918f;
+  --idp-ink: #e3e3e3;
+  --brand-tile: #0c111b;
+  --brand-tile-line: #243046;
+  --brand-ice: #6ad7e5;
+  --brand-frost: #e6ecf5;
+  --telegram-blue: #2aabee;
+  --shadow-card: 0 1px 0 rgba(255,255,255,0.04) inset, 0 16px 40px rgba(0,0,0,0.45);
+  color-scheme: dark;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-icon: 22%;
+  --control-height: 44px;
+  --idp-logo: 20px;
+  --login-width: 400px;
+  --measure: 65ch;
+  --font-sans: "Onest", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --font-provider: Roboto, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Onest", "Segoe UI", system-ui, sans-serif;
+}
+
+.vo-text-hero {
+  font-family: var(--font-sans);
+  font-size: 48px;
+  line-height: 52px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.vo-text-h1 {
+  font-family: var(--font-sans);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.vo-text-h2 {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.vo-text-h3 {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.vo-text-body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+
+.vo-text-body-sm {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.vo-text-label {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.vo-text-button {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.vo-text-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vo-text-address {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+.vo-text-code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.vo-text-idp-label {
+  font-family: var(--font-provider);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}

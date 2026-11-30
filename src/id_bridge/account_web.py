@@ -446,12 +446,19 @@ def logout(request: Request, ctx: Ctx, csrf: Annotated[str, Form()]) -> Response
 
 ASSETS = {
     "telegram-logo.svg": "image/svg+xml",
-    # The voronin.app brand: the IV mark and Onest (OFL, The Onest Project Authors), Cyrillic + Latin.
+    # The voronin.app brand (ihor-voronin/voronin.app.brand): its tokens and component styles, the
+    # IV mark (32 and 16 px grids, the touch icon), the logo, Onest (OFL, The Onest Project Authors).
+    "tokens.css": "text/css; charset=utf-8",
+    "components.css": "text/css; charset=utf-8",
     "iv.svg": "image/svg+xml",
-    "onest-cyrillic-400-normal.woff2": "font/woff2",
-    "onest-cyrillic-600-normal.woff2": "font/woff2",
-    "onest-latin-400-normal.woff2": "font/woff2",
-    "onest-latin-600-normal.woff2": "font/woff2",
+    "iv-16.svg": "image/svg+xml",
+    "apple-touch-icon.png": "image/png",
+    "voronin-app-logo.svg": "image/svg+xml",
+    **{
+        f"onest-{subset}-{weight}-normal.woff2": "font/woff2"
+        for subset in ("cyrillic", "latin")
+        for weight in (400, 500, 600)
+    },
 }
 
 
