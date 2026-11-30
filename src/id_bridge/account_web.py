@@ -114,7 +114,7 @@ class Oidc:
         self.redirect_uri = f"{base_url}/account/callback"
         self._jwks = jwt.PyJWKClient(f"{base_url}/oauth/v2/keys", cache_keys=True, timeout=10)
 
-    def authorize_url(self, *, state: str, nonce: str, verifier: str, fresh: bool) -> str:
+    def authorize_url(self, *, state: str, nonce: str, verifier: str, fresh: bool, login_hint: str = "") -> str:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         query = {
             "client_id": self.client_id,
@@ -128,6 +128,8 @@ class Oidc:
         }
         if fresh:
             query["prompt"] = "login"
+        if login_hint:  # Login v2 goes straight to this account's password page
+            query["login_hint"] = login_hint
         return f"{self.base_url}/oauth/v2/authorize?{urlencode(query)}"
 
     def exchange(self, code: str, verifier: str, nonce: str) -> tuple[dict[str, Any], str]:
@@ -505,13 +507,23 @@ def console_gate(request: Request, ctx: Ctx) -> Response:
 
 
 @router.get("/account/login")
-def login(ctx: Ctx, next: str = "/account", fresh: str = "") -> Response:
+def login(ctx: Ctx, next: str = "/account", fresh: str = "", idp: str = "", hint: str = "") -> Response:
+    """Start the page's sign-in. Login v2 shows only Google and Telegram (deploy/login/login-card.css);
+    a sign-in on the way to the console first gets a choice: those, or a login name, which goes to
+    ZITADEL as login_hint and lands on that account's password page. Nowhere else asks for one."""
     if ctx is None:
         return not_configured()
     if not next.startswith(("/account", f"{CONSOLE}/")) or next.startswith("//") or "\\" in next:
         next = "/account"
+    hint = " ".join(hint.split())[:200]
+    if not next.startswith(f"{CONSOLE}/"):
+        hint = ""
+    elif not idp and not hint:
+        idp_url = "/account/login?" + urlencode({"next": next, "idp": "1"})
+        return page("console_login.html", title="Вхід у консоль", next=next, idp_url=idp_url)
     state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
-    response = redirect(ctx.oidc.authorize_url(state=state, nonce=nonce, verifier=verifier, fresh=bool(fresh)))
+    response = redirect(ctx.oidc.authorize_url(state=state, nonce=nonce, verifier=verifier, fresh=bool(fresh),
+                                               login_hint=hint))  # fmt: skip
     value = signed.dumps({"state": state, "nonce": nonce, "verifier": verifier, "next": next}, ctx.cookie_key,
                          max_age=LOGIN_SECONDS, now=now())  # fmt: skip
     response.set_cookie(LOGIN_COOKIE, value, max_age=LOGIN_SECONDS, secure=True, httponly=True, samesite="lax")

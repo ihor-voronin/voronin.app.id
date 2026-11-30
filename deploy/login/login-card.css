@@ -1,0 +1,15 @@
+/* voronin-login-card
+ * Login v2's sign-in page as the brand's LoginCard (voronin.app.brand docs/components/LoginCard.md):
+ * only the providers, Google first. The «Ім'я для входу» form (sign-in with a password) is hidden
+ * here; the instance admin reaches the password page only from the console, through the account
+ * page's own «Увійти з паролем», which sends ZITADEL a login_hint and lands on /password directly.
+ * The title and lead come from Login v2's translations (id-configure, LOGIN_TEXTS).
+ * id-login appends this file to Login v2's stylesheets when it starts (deploy/compose.yml).
+ */
+form:has(input[data-testid="username-text-input"]),
+p:has(> span[data-i18n-key="idp.orSignInWith"]) {
+  display: none !important;
+}
+form:has(input[name="provider"][value="google"]) {
+  order: -1;
+}

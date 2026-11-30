@@ -57,7 +57,8 @@ def test_secrets_only_where_needed():
     assert "ZITADEL_MASTERKEY" not in str(services["id-login"]) + str(services["id-bridge"])
     assert "database.env" not in str(services["id-login"]) + str(services["id-bridge"])
     assert services["id-login"]["volumes"] == ["./state:/state:ro", "./telegram-icon.css:/patch/telegram-icon.css:ro",
-                                               "./one-account.css:/patch/one-account.css:ro"]  # fmt: skip
+                                               "./one-account.css:/patch/one-account.css:ro",
+                                               "./login-card.css:/patch/login-card.css:ro"]  # fmt: skip
     bridge_env = services["id-bridge"]["environment"]
     assert bridge_env["ID_BRIDGE_TELEGRAM_KEY"] == "${ID_BRIDGE_TELEGRAM_KEY:?}"
     assert bridge_env["ID_TELEGRAM_CLIENT_ID"] == "${ID_TELEGRAM_CLIENT_ID:?}"
@@ -97,6 +98,7 @@ def test_project_file():
         "zitadel.yaml": "deploy/zitadel.yaml",
         "telegram-icon.css": "deploy/login/telegram-icon.css",
         "one-account.css": "deploy/login/one-account.css",
+        "login-card.css": "deploy/login/login-card.css",
     }
 
 
@@ -202,3 +204,12 @@ def test_zitadel_404_for_a_browser_is_the_brand_page():
     block = site.split("handle @page_request {\n", 1)[1].split("\n\t}\n", 1)[0]
     assert "@not_found status 404" in block and "rewrite * /account/status/404" in block
     assert site.index("handle @page_request") < site.index("\thandle {\n\t\treverse_proxy h2c")
+
+
+def test_login_card_patch():
+    css = (DEPLOY / "login" / "login-card.css").read_text(encoding="utf-8")
+    assert css.startswith("/* voronin-login-card")
+    assert 'form:has(input[data-testid="username-text-input"])' in css
+    assert 'form:has(input[name="provider"][value="google"])' in css
+    script = compose()["services"]["id-login"]["entrypoint"][-1]
+    assert "/patch/login-card.css" in script

@@ -42,13 +42,14 @@ services:
     user: "0" # reads the PAT that id-migrate (root) wrote into /opt/id/state
     # Before it starts, append our patches to Login v2's stylesheets, each once per container
     # (its first line is its marker): the Telegram icon (Login v2 has icons only for its built-in
-    # IdP types) and no account switching (deploy/login/one-account.css).
+    # IdP types), no account switching (deploy/login/one-account.css) and the brand's LoginCard
+    # (deploy/login/login-card.css).
     entrypoint:
       - /bin/sh
       - -c
       - >-
         for f in /app/apps/login/.next/static/chunks/*.css; do
-        for p in /patch/telegram-icon.css /patch/one-account.css; do
+        for p in /patch/telegram-icon.css /patch/one-account.css /patch/login-card.css; do
         grep -qF "$$(head -n 1 "$$p")" "$$f" || cat "$$p" >> "$$f"; done; done;
         exec /app/entrypoint.sh node apps/login/server.js
     environment:
@@ -61,6 +62,7 @@ services:
       - ./state:/state:ro
       - ./telegram-icon.css:/patch/telegram-icon.css:ro
       - ./one-account.css:/patch/one-account.css:ro
+      - ./login-card.css:/patch/login-card.css:ro
     healthcheck:
       test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
       interval: 10s
