@@ -497,6 +497,12 @@ ASSETS = {
         for subset in ("cyrillic", "latin")
         for weight in (400, 500, 600)
     },
+    # JetBrains Mono (OFL, The JetBrains Mono Project Authors): eyebrows, addresses, codes.
+    **{
+        f"jetbrains-mono-{subset}-{weight}-normal.woff2": "font/woff2"
+        for subset in ("cyrillic", "latin")
+        for weight in (400, 500)
+    },
 }
 
 

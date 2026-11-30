@@ -365,6 +365,11 @@ def test_brand_assets(client):
         font = client.get(f"/account/assets/onest-cyrillic-{weight}-normal.woff2")
         assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
         assert font.content.startswith(b"wOF2")
+    for subset in ("cyrillic", "latin"):
+        for weight in (400, 500):
+            mono = client.get(f"/account/assets/jetbrains-mono-{subset}-{weight}-normal.woff2")
+            assert mono.status_code == 200 and mono.headers["content-type"] == "font/woff2"
+            assert mono.content.startswith(b"wOF2")
     for name in ("tokens.css", "components.css"):
         css = client.get(f"/account/assets/{name}")
         assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
