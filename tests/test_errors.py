@@ -52,3 +52,9 @@ def test_every_page_code_has_its_file_and_401_signs_in_here():
         assert errors.status_page(code).status_code == code
     assert 'href="/account/login"' in errors.status_page(401).body.decode()
     assert errors.page_code(418) == 400 and errors.page_code(503) == 500
+
+
+def test_status_route_for_caddy():
+    response = client.get("/account/status/404")
+    assert response.status_code == 404 and "Помилка 404" in response.text
+    assert client.get("/account/status/999").status_code == 404
