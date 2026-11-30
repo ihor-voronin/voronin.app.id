@@ -42,10 +42,12 @@ from __future__ import annotations
 
 import argparse
 import secrets
+import socket
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -365,6 +367,18 @@ def _targets(z: Zitadel, s: Settings, report: list[str]) -> dict[str, str]:
     return keys
 
 
+def _host(url: str) -> str:
+    return urlparse(url).hostname or ""
+
+
+def _resolves(url: str) -> bool:
+    try:
+        socket.getaddrinfo(_host(url), 443)
+    except OSError:
+        return False
+    return True
+
+
 def _ensure_client(z: Zitadel, client: ClientApp, report: list[str]) -> str:
     """The client's project and OIDC app, created or brought to `client`. Returns its client id."""
     query = {"queries": [{"nameQuery": {"name": client.project, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
@@ -375,6 +389,13 @@ def _ensure_client(z: Zitadel, client: ClientApp, report: list[str]) -> str:
     else:
         project_id = project["id"]
     config = client.config()
+    if client.backchannel_logout_uri and not _resolves(client.backchannel_logout_uri):
+        # ZITADEL refuses a back-channel logout URL whose host doesn't resolve yet
+        # (Errors.Project.App.Blocked.BackchannelLogoutURL): a site set up before its DNS gets the
+        # app without it, and the next run after the DNS adds it.
+        del config["backChannelLogoutUri"]
+        report.append(f"app {client.app}: back-channel logout left out until {_host(client.backchannel_logout_uri)} "
+                      "resolves; run id-configure again then")  # fmt: skip
     apps = z.call("POST", f"/management/v1/projects/{project_id}/apps/_search").get("result", [])
     app = next((a for a in apps if a.get("name") == client.app), None)
     if app is None:
