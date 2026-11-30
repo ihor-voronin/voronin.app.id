@@ -26,6 +26,8 @@ class FakeZitadel:
         self.project_roles: dict[str, list[str]] = {}
         self.user_grants: dict[tuple[str, str], dict] = {}  # (user, project) -> {"id", "roleKeys"}
         self.iam_members: dict[str, list[str]] = {"owner-1": ["IAM_OWNER"], "viewer-3": ["IAM_OWNER_VIEWER"]}
+        self.login_texts: dict[str, dict] = {"uk": {"loginname": {"title": "З поверненням!"}}}
+        self.privacy: dict = {"docsLink": "https://zitadel.com/docs"}
         self.apps: dict[str, dict] = {}  # app id -> {"name", "project", "oidcConfig"}
         self.machines: dict[str, str] = {}  # id -> user name
         self.members: dict[str, list[str]] = {}
@@ -54,7 +56,7 @@ class FakeZitadel:
             self.writes.append((method, path))
             return httpx.Response(200, json={})
         body = json.loads(request.content or b"{}")
-        is_read = method == "GET" or (method == "POST" and path.endswith(("_search", "/search")))
+        is_read = method == "GET" or (method == "POST" and (path.endswith(("_search", "/search")) or "/Get" in path))
         if not is_read and (method, path) != ("POST", "/v2/users"):
             self.writes.append((method, path))
         if (method, path) == ("GET", "/admin/v1/policies/label"):
@@ -116,7 +118,7 @@ class FakeZitadel:
             return httpx.Response(200, json={})
         return httpx.Response(404, json={"message": f"unexpected {method} {path}"})
 
-    def _roles(self, method: str, path: str, body: dict) -> httpx.Response | None:  # noqa: PLR0911
+    def _roles(self, method: str, path: str, body: dict) -> httpx.Response | None:  # noqa: PLR0911, PLR0912
         parts = path.split("/")
         if method == "POST" and path.endswith("/roles/_search"):
             keys = self.project_roles.get(parts[4], [])
@@ -138,6 +140,17 @@ class FakeZitadel:
             return httpx.Response(200, json={"project": {"id": parts[4], "name": self.projects[parts[4]], **flags}})
         if method == "PUT" and path.startswith("/management/v1/projects/") and len(parts) == 5:
             self.project_flags[parts[4]] = body
+            return httpx.Response(200, json={})
+        if path == "/zitadel.settings.v2.SettingsService/GetHostedLoginTranslation":
+            return httpx.Response(200, json={"translations": self.login_texts.get(body["locale"], {})})
+        if path == "/zitadel.settings.v2.SettingsService/SetHostedLoginTranslation":
+            self.login_texts[body["locale"]] = body["translations"]
+            self.writes.append(("POST", path))
+            return httpx.Response(200, json={})
+        if (method, path) == ("GET", "/admin/v1/policies/privacy"):
+            return httpx.Response(200, json={"policy": self.privacy})
+        if (method, path) == ("PUT", "/admin/v1/policies/privacy"):
+            self.privacy = {k: v for k, v in body.items() if v}
             return httpx.Response(200, json={})
         if (method, path) == ("POST", "/admin/v1/members/_search"):
             return httpx.Response(
@@ -651,3 +664,14 @@ def test_home_client_public_with_the_family_role(fake, zitadel, tmp_path: Path):
 def test_idps_never_overwrite_the_profile(fake, zitadel, tmp_path: Path):
     configure(zitadel, SETTINGS, tmp_path / "prod.env")
     assert all(idp["config"]["options"]["isAutoUpdate"] is False for idp in fake.idps.values())
+
+
+def test_login_card_texts_and_privacy_link(fake, zitadel, tmp_path: Path):
+    report = configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert fake.login_texts["uk"]["loginname"]["title"] == "Вхід"
+    assert fake.login_texts["en"]["loginname"]["title"] == "Sign in"
+    assert fake.privacy == {"privacyLink": "https://id.voronin.app/privacy"}  # ZITADEL's docs link gone
+    assert "login texts (uk): the brand's «Вхід»" in report
+    fake.writes.clear()
+    configure(zitadel, SETTINGS, tmp_path / "prod.env")
+    assert not any("HostedLoginTranslation" in path or "privacy" in path for _, path in fake.writes)

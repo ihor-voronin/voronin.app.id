@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "brand.html" as brand %}
+{% block content %}
+<div class="vo-page-head">
+  <span class="vo-eyebrow">Консоль ZITADEL</span>
+  <h1 class="vo-h1">Вхід для адміністратора</h1>
+  <p class="vo-lead">Консоль відкривається лише адміністраторам voronin.app.</p>
+</div>
+<div class="vo-stack-lg vo-stack">
+  <div class="vo-card">
+    <div class="vo-card-head"><h2 class="vo-h3">Через Google чи Telegram</h2></div>
+    <p class="vo-lead">Якщо ваш акаунт адміністратора входить так.</p>
+    <div class="vo-actions"><a class="vo-btn vo-btn-primary" href="{{ idp_url }}">Увійти</a></div>
+  </div>
+  <form class="vo-card vo-form name-form" method="get" action="/account/login">
+    <div class="vo-card-head"><h2 class="vo-h3">З паролем</h2></div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="vo-field">
+      <label class="vo-label" for="console-login-name">Ім'я для входу</label>
+      <input class="vo-input" id="console-login-name" name="hint" autocomplete="username" required maxlength="200"
+             autocapitalize="none" spellcheck="false">
+      <p class="vo-hint">Далі ZITADEL попросить пароль цього акаунта.</p>
+    </div>
+    <div class="vo-actions"><button class="vo-btn vo-btn-secondary" type="submit">Далі</button></div>
+  </form>
+</div>
+{% endblock %}
