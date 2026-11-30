@@ -14,6 +14,9 @@ Brings ZITADEL to this state, creating or updating by name and never duplicating
 - IdP "Discord" (generic OAuth, scopes identify email, id attribute `id`), only when
   configure.env has ID_DISCORD_CLIENT_ID and ID_DISCORD_CLIENT_SECRET;
 - all of them on the default login policy; linking, creation, auto-creation, auto-update on;
+- the default login policy without self-registration (allowRegister off): nobody signs up with a
+  login and a password; new people come only through an IdP (its auto-creation doesn't depend on
+  allowRegister). Signing in with a password stays (the instance admin uses it);
 - Actions v2 targets bridge-intent and bridge-userinfo (https://id.voronin.app/bridge/...,
   10 s; only bridge-intent interrupts on error; a change of that flag recreates the target, as
   ZITADEL ignores `false` in an update) and their executions: the response of
@@ -81,6 +84,18 @@ BRANDING_ASSETS = {
     "icon": ("icon.png", "iconUrl"),
     "icon/dark": ("icon.png", "iconUrlDark"),
 }
+
+
+# The default login policy: what this code owns. A PUT replaces the whole policy, so the rest is
+# copied from the active one (LOGIN_POLICY_FIELDS: the fields UpdateLoginPolicyRequest takes).
+LOGIN_POLICY = {"allowRegister": False}
+LOGIN_POLICY_FIELDS = (
+    "allowUsernamePassword", "allowRegister", "allowExternalIdp", "forceMfa", "passwordlessType",
+    "hidePasswordReset", "ignoreUnknownUsernames", "defaultRedirectUri", "passwordCheckLifetime",
+    "externalLoginCheckLifetime", "mfaInitSkipLifetime", "secondFactorCheckLifetime",
+    "multiFactorCheckLifetime", "allowDomainDiscovery", "disableLoginWithEmail", "disableLoginWithPhone",
+    "forceMfaLocalOnly",
+)  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -395,6 +410,17 @@ def _account_user(z: Zitadel, have_pat: bool, report: list[str]) -> str | None:
     return z.call("POST", f"/management/v1/users/{user_id}/pats", {})["token"]
 
 
+def _login_policy(z: Zitadel, report: list[str]) -> None:
+    """No self-registration on the default login policy; everything else as it is."""
+    active = z.call("GET", "/admin/v1/policies/login").get("policy", {})
+    # ZITADEL leaves `false` out of its answers: a missing flag is false.
+    if all(active.get(k, False) == v for k, v in LOGIN_POLICY.items()):
+        return
+    keep = {k: active[k] for k in LOGIN_POLICY_FIELDS if k in active}
+    z.call("PUT", "/admin/v1/policies/login", keep | LOGIN_POLICY)
+    report.append("login policy: self-registration off (new people only through an IdP)")
+
+
 def _branding(z: Zitadel, report: list[str]) -> None:
     """The label policy: brand colours, no watermark, logo and icon; activated after any change."""
     active = z.call("GET", "/admin/v1/policies/label").get("policy", {})
@@ -420,6 +446,7 @@ def configure(z: Zitadel, s: Settings, prod_env: Path, *, rotate_idp_secrets: bo
     report: list[str] = []
     current = read_env_file(prod_env) if prod_env.exists() else {}
     keys = {"ID_IDPS": _idps(z, s, rotate_idp_secrets, report).format()}
+    _login_policy(z, report)
     keys |= _targets(z, s, report)
     for client in clients(s.zitadel_url.rstrip("/")):
         client_id = _ensure_client(z, client, report)

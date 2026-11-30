@@ -30,6 +30,11 @@ is a `Provider` there plus its IdP in `id-configure`. Discord is laid in: `id-co
 its IdP once `configure.env` has `ID_DISCORD_CLIENT_ID` and `ID_DISCORD_CLIENT_SECRET`
 (Discord Developer Portal → OAuth2, redirect `https://id.voronin.app/idps/callback`).
 
+**No sign-up with a password**: `id-configure` keeps self-registration off on the default login
+policy (`allowRegister`), so Login v2 has no «register» link and refuses that action. New people
+come only through a provider (IdP auto-creation doesn't depend on it). Signing in with a
+password stays, for the instance admin.
+
 **One account per browser** (`src/id_bridge/single_account.py`): Login v2 would keep every
 account a browser signed in to and offer a picker. The async target on the event
 `session.user.checked` makes the bridge end that browser's sessions of other accounts, so a
